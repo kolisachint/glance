@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Glance</string>
+    <string name="fire_home_service">On Fire TV, when Amazon\'s home screen comes up (Home button), opens Glance\'s home screen instead. Only that screen is redirected: Amazon\'s settings and apps open as usual. It reads only which home screen is on screen.</string>
     <string name="remote_key_service">Lets the app buttons on the remote (Netflix, YouTube, Prime Video, TCL Channel) open the apps you picked in Glance, from any app. With a home PIN, it also keeps the remote\'s buttons and other apps closed until the PIN is entered. It only reads those buttons and which app is on screen.</string>
 </resources>

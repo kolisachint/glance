@@ -282,7 +282,11 @@ entries; its system pieces are in `PROTECTED`. USB debugging opens ADB on 5555 t
   The Kalley 43G200 (`R3_GTV`) turns it back on at every start and boot-looped without its home screen: the switch
   refuses there. On Amazon Fire TV (Fire OS: `HomeMode.AMAZON`), Amazon's launcher keeps the Home button (`priority=950`
   on `CATEGORY_HOME`), so the switch refuses Glance mode while *Original* and the watchdog still run, and no
-  `com.amazon.*` package is ever turned off (`mayTurnOff`).
+  `com.amazon.*` package is ever turned off (`mayTurnOff`). Fire OS refuses `pm disable-user` on `com.amazon.tv.launcher`
+  ("protected package"), so `FireHomeService` (an accessibility service, enabled by hand or over adb; Fire only) opens
+  `FireHomeActivity` when Amazon's home screen comes up, and `scripts/fire-debloat.sh` turns off Amazon's telemetry, ads
+  and unused apps (`--restore` brings them back). Reinstalling the app detaches the service: re-enable it.
+  `FireHomeActivity` runs in the app's own process, not `:home`, so the service keeps it alive.
 - Never turn off an app that saved a Wi-Fi network: Android deletes its networks and Original can't bring them
   back (`wifiOwners` in `HomeMode`). When the Wi-Fi service doesn't answer, the switch stops on Wi-Fi, and the boot
   check leaves the setup app and the stock home screen for later.

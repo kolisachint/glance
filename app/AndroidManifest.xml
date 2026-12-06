@@ -141,7 +141,6 @@
              Amazon's paused launcher on Fire OS). -->
         <activity
             android:name=".FireHomeActivity"
-            android:process=":home"
             android:exported="false"
             android:label="Glance"
             android:launchMode="singleTask"
@@ -197,6 +196,21 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/remote_key_service" />
+        </service>
+
+        <!-- Fire TV only (Fire OS keeps Amazon's launcher on the Home button): when its home screen comes up, opens Glance's.
+             Enabled by hand or over adb; it stops itself on any other TV. Same process as the app: it sees one window's events. -->
+        <service
+            android:name=".FireHomeService"
+            android:exported="true"
+            android:label="Glance home button"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/fire_home_service" />
         </service>
 
         <!-- tools/photos.py writes photos here where adb can't reach the app's external folder (Android 11, Fire OS 8);
