@@ -1,6 +1,6 @@
 # Releasing Glance
 
-Android releases are built from pushed `vX.Y.Z` tags by `.github/workflows/release.yml`. The workflow sets APK `versionName` from the tag, builds with JDK 17 and Android SDK build-tools 34 / platform 34, signs the APK, and attaches `Glance.apk` to a GitHub Release with automatically generated release notes. It does not alter the package ID `io.glance.tv`.
+Android releases use the single gated flow: `.github/workflows/release-gate.yml` validates a pushed `vX.Y.Z` tag and invokes `.github/workflows/release-android.yml`. CI requires the tag to be reachable from `main`, checks it against the manifest, creates a draft, builds and signs `Glance.apk` with JDK 17 and Android SDK build-tools 34 / platform 34, then verifies the uploaded APK before publishing the release. The version comes from the tag; the package ID remains `io.glance.tv`.
 
 ## Required repository Actions secrets
 
@@ -13,11 +13,11 @@ Configure these under **Settings → Secrets and variables → Actions**. The ke
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
-To create the base64 value locally: `base64 < release.keystore` (macOS also accepts `base64 -i release.keystore`). Never commit the keystore or passwords.
+Create the base64 value locally without line wraps: `base64 -i release.keystore | tr -d '\n'` on macOS. Never commit the keystore or passwords.
 
 ## Make and publish a release
 
-On a clean checkout, run `scripts/release.sh [patch|minor|major|X.Y.Z]`. It increments `versionCode`, updates `versionName`, commits the change, and creates a local annotated `vX.Y.Z` tag. It prints the push command but does not push. Review the commit/tag and workflow changes, then run the printed `git push origin HEAD:main vX.Y.Z` command when ready. The tag push starts the release workflow.
+On a clean checkout, run `scripts/release.sh [patch|minor|major|X.Y.Z]`. It increments `versionCode`, updates `versionName`, commits the change, and creates a local annotated `vX.Y.Z` tag. It prints the push command but does not push. Review the commit and tag, then run the printed `git push origin HEAD:main vX.Y.Z` command. The tag push starts CI; after the release is published, install it on your TVs with `scripts/install-tvs.sh 192.168.1.7 192.168.1.9`.
 
 Never move an already published tag. Make a new version for fixes.
 

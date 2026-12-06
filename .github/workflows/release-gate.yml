@@ -6,11 +6,14 @@
 # merge is a no-op with a summary line. The FIRST release (1.1.0) is always
 # manual via scripts/release.sh: with no previous tag this gate stops before
 # mutating anything.
-name: Release gate
+name: Glance release gate
 on:
   pull_request:
     types: [closed]
     branches: [main]
+  push:
+    tags:
+      - 'v*'
 permissions:
   contents: read
 concurrency:
@@ -236,6 +239,44 @@ jobs:
         env:
           TAG: ${{ steps.decide.outputs.tag }}
         run: echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+  manual-tag:
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ready.outputs.tag }}
+    steps:
+      - name: Validate tag syntax
+        env:
+          TAG: ${{ github.ref_name }}
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the tag to be reachable from main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: git merge-base --is-ancestor "$TAG" origin/main
+      - name: Draft the Glance release
+        id: ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx true; then
+            echo "Draft already exists for $TAG."
+          elif gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release: $TAG is already published" >&2
+            exit 1
+          else
+            gh release create "$TAG" --draft --verify-tag \
+              --title "Glance ${TAG#v}" --notes "Glance ${TAG#v} release."
+          fi
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
   release:
     needs: gate
     if: needs.gate.outputs.tag != ''
@@ -245,6 +286,19 @@ jobs:
     uses: ./.github/workflows/release-android.yml
     with:
       tag: ${{ needs.gate.outputs.tag }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+  manual-release:
+    needs: manual-tag
+    if: needs.manual-tag.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-android.yml
+    with:
+      tag: ${{ needs.manual-tag.outputs.tag }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

@@ -1,6 +1,6 @@
 # A draft stays private if the build fails. Explicit dispatch works for drafts
 # and does not depend on release events recursively triggered by GITHUB_TOKEN.
-name: Android release
+name: Glance Android release
 on:
   workflow_dispatch:
     inputs:
@@ -30,7 +30,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-release-${{ inputs.tag }}
+  group: android-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
   validate:
@@ -42,14 +42,14 @@ jobs:
     steps:
       - name: Validate tag syntax before checkout
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       # The tag under test is untrusted: its bytes go to release/ and are
       # only ever read (manifest/APK), never executed. Every script below
       # runs from a pinned trusted checkout of main instead.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
           path: release
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
       - name: Require the tag to be reachable from main
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           git -C release fetch --no-tags origin main
@@ -68,7 +68,7 @@ jobs:
       - name: Check version and require an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python3 - "$TAG" <<'PYCODE'
           import importlib, pathlib, sys
@@ -85,7 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       # The JDK and SDK the README asks for, not whatever the runner image has (build.sh takes the newest it finds,
       # so a newer android.jar would let through a call that breaks everyone's build).
@@ -118,10 +118,10 @@ jobs:
           chmod 600 "$RUNNER_TEMP/release.keystore"
       - name: Build and test the release APK
         env:
-          GLANCE_KEYSTORE: ${{ runner.temp }}/release.keystore
-          GLANCE_KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          GLANCE_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          GLANCE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: tools/check.sh android
       # Passwords lived in this file's environment: remove the keystore even
       # when the build fails so a later step can never pick it up.
@@ -146,7 +146,7 @@ jobs:
       # publication gate from trusted main.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
           path: release
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -161,5 +161,5 @@ jobs:
       - name: Verify the download, attach it to the draft, then publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: python3 trusted/scripts/publish-release.py --root release "$TAG" dist
