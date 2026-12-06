@@ -66,7 +66,10 @@ final class Images {
                 if (!cancelled) AppLog.w("image: " + e.getClass().getSimpleName());
             }
             final Bitmap result = b;
-            if (result != null) memory().put(key, result);
+            if (result != null) {
+                result.prepareToDraw();
+                memory().put(key, result);
+            }
             if (cancelled) return;
             Work.MAIN.post(() -> {
                 forget(this);
