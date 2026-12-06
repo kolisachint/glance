@@ -113,7 +113,7 @@ final class Stremio {
     /** One library entry that matters for the sync (present or removed). */
     static final class LibItem {
         String imdbId = "", name = "", type = "";   // type: "movie" or "series"
-        boolean removed;
+        boolean removed, temp;                       // temp: opened in Stremio, never added to its library
         long ctime, mtime;
     }
 
@@ -136,6 +136,7 @@ final class Stremio {
             e.name = o.optString("name");
             e.type = type;
             e.removed = o.optBoolean("removed");
+            e.temp = o.optBoolean("temp");
             e.ctime = time(o.optString("_ctime"), 0);
             e.mtime = time(o.optString("_mtime"), 0);
             out.add(e);
@@ -196,12 +197,31 @@ final class Stremio {
         Set<String> dropLocal = new HashSet<>();  // present locally, removed remotely, tracked: the owner deleted it there, drop it here too
     }
 
+    /** The library split for the merge: present items (with their ctime) and tombstones. */
+    static final class Remote {
+        Set<String> present = new HashSet<>(), removed = new HashSet<>();
+        Map<String, Long> ctime = new java.util.HashMap<>();
+    }
+
+    /** Present = not removed and not temp (temp: opened in Stremio, never added); tombstones = removed. Pure. */
+    static Remote remoteOf(List<LibItem> lib) {
+        Remote r = new Remote();
+        for (LibItem e : lib) {
+            if (e.temp) continue;
+            if (e.removed) { r.removed.add(e.imdbId); continue; }
+            r.present.add(e.imdbId);
+            r.ctime.put(e.imdbId, e.ctime);
+        }
+        return r;
+    }
+
     /**
      * The merge (NEW-ADDS-ONLY on the pull side). Push: everything local that's missing remotely goes up. Pull:
-     * only remote items created at/after `since` are adopted, so the owner's old unsynced library never floods the
-     * row; `synced` (locally present or previously synced ids) gates adoption, remote deletion and local drops, so
-     * old unsynced Stremio items are neither imported, deleted nor pushed. Re-adding on either side wins over
-     * tombstones.
+     * only remote items with a `remoteCtime` entry at/after `since` are adopted, so the owner's old unsynced library
+     * never floods the row; the caller leaves temp and removed items out of `remoteCtime`. The first sync passes
+     * Long.MIN_VALUE to adopt the whole library once. `synced` (locally present or previously synced ids) gates
+     * adoption, remote deletion and local drops, so old unsynced Stremio items are neither imported, deleted nor
+     * pushed. Re-adding on either side wins over tombstones.
      */
     static SyncPlan plan(Set<String> local, Set<String> tombLocal, Set<String> remote, Set<String> tombRemote,
             Set<String> synced, Map<String, Long> remoteCtime, long since) {
@@ -220,6 +240,20 @@ final class Stremio {
             if (!local.contains(id) && !tombLocal.contains(id) && synced.contains(id)) p.tombstone.add(id);
         }
         return p;
+    }
+
+    /** The ids ordered most recently modified first (ties by id), for the order they're listed in. Pure. */
+    static List<String> newestFirst(Set<String> ids, Map<String, LibItem> meta) {
+        List<String> out = new ArrayList<>(ids);
+        Collections.sort(out, new Comparator<String>() {
+            @Override public int compare(String a, String b) {
+                LibItem x = meta.get(a), y = meta.get(b);
+                long mx = x == null ? 0 : x.mtime, my = y == null ? 0 : y.mtime;
+                if (mx != my) return Long.compare(my, mx);
+                return a.compareTo(b);
+            }
+        });
+        return out;
     }
 
     /**
