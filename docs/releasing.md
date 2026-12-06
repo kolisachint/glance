@@ -17,9 +17,11 @@ Create the base64 value locally without line wraps: `base64 -i release.keystore 
 
 ## Make and publish a release
 
-On a clean checkout, run `scripts/release.sh [patch|minor|major|X.Y.Z]`. It increments `versionCode`, updates `versionName`, commits the change, and creates a local annotated `vX.Y.Z` tag. It prints the push command but does not push. Review the commit and tag, then run the printed `git push origin HEAD:main vX.Y.Z` command. The tag push starts CI; after the release is published, install it on your TVs with `scripts/install-tvs.sh 192.168.1.7 192.168.1.9`.
+The label gate handles ordinary releases. For the first release, or a manual release, start on a clean checkout of `main` synchronized with `origin/main`, with GitHub CLI authenticated for the repository, and run `scripts/release.sh X.Y.Z`. It updates `versionCode` and `versionName`, runs `tools/check.sh android`, commits the bump, creates an annotated `vX.Y.Z` tag and a draft release, atomically pushes `main` and the tag, then dispatches `release-android.yml`. The draft stays private unless the workflow's build and download verification pass. Set `GLANCE_REPO` to override the default `simbasjungles/glance` repository.
 
-Never move an already published tag. Make a new version for fixes.
+For a local rehearsal on any clean branch, run `DRY_RUN=1 scripts/release.sh X.Y.Z`; it runs the Android checks without contacting GitHub and restores the manifest even when a check fails. If preparation is interrupted after tagging, run `RESUME=1 scripts/release.sh X.Y.Z` to continue without bumping twice. An optional notes-file argument replaces generated notes.
+
+For CI signing, set the four required `ANDROID_*` secrets above; local builds may use the same `ANDROID_*` variables or the documented `GLANCE_*` aliases. Never move an already published tag. Make a new version for fixes. After publication, install it with `scripts/install-tvs.sh 192.168.1.7 192.168.1.9`.
 
 ## Installing on multiple TVs
 
