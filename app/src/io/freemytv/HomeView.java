@@ -302,9 +302,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         lockError.setTextAlign(Paint.Align.CENTER);
         sheetTitle = Ui.text(Ui.displaySemibold, 40, 0xFFFFFFFF);
         sheetTitle.setTextAlign(Paint.Align.CENTER);
-        // First time: right away (a cold start opens with the apps already there); missing logos come from reload().
-        setShelf(HomeApps.shelf(a, false));
-        setDrawerItems(drawerList(a));
+        // PackageManager queries and icon extraction run from reload() off the UI thread.
         refreshRows();
         if (!rows.has(focusRow)) {
             focusRow = rows.first();
