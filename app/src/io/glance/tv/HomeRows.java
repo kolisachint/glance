@@ -57,6 +57,8 @@ final class HomeRows {
         int col;
         String counter = "";
         int counterCol = -1, counterN = -1;
+        int focusCol = -1;
+        final List<Card> movingFocus = new ArrayList<>();
         final Spring x = new Spring(0.24f, 1f, 0);
     }
 
@@ -108,7 +110,11 @@ final class HomeRows {
 
     /** New lists: the cards are made again (their pictures cancelled); each row keeps its column if it can. */
     void setData(List<ContinueItem> cont, List<Title> watch, List<Title> movies, List<Title> shows) {
-        for (Row row : rows) for (Card c : row.cards) release(c);
+        for (Row row : rows) {
+            for (Card c : row.cards) release(c);
+            row.focusCol = -1;
+            row.movingFocus.clear();
+        }
         fill(rows[CONTINUE], cont, null);
         fill(rows[WATCH], null, watch);
         fill(rows[MOVIES], null, movies);
@@ -147,9 +153,6 @@ final class HomeRows {
             }
             c.name = Fx.fit(c.name, fx.cardT, c.w);
             c.line2 = Fx.fit(c.line2, fx.cardM, c.w);
-            String full = cont != null ? cont.get(i).title : titles.get(i).title;
-            c.gradient = Fx.placeholder(full, c.w, c.h);
-            c.phText = Fx.layout(full, fx.cardPh, Math.round(c.w - 40), 2, Layout.Alignment.ALIGN_CENTER, 8);
             row.cards.add(c);
         }
     }
@@ -322,7 +325,19 @@ final class HomeRows {
                 row.counterN = row.cards.size();
                 row.counter = Ui.trf("{i} / {n}", "i", row.col + 1, "n", row.cards.size());
             }
-            for (int j = 0; j < row.cards.size(); j++) row.cards.get(j).focus.target = active && r == fr && j == row.col ? 1 : 0;
+            int next = active && r == fr && !row.cards.isEmpty() ? row.col : -1;
+            if (next == row.focusCol) continue;
+            if (row.focusCol >= 0 && row.focusCol < row.cards.size()) {
+                Card old = row.cards.get(row.focusCol);
+                old.focus.target = 0;
+                if (!row.movingFocus.contains(old)) row.movingFocus.add(old);
+            }
+            row.focusCol = next;
+            if (next >= 0) {
+                Card focused = row.cards.get(next);
+                focused.focus.target = 1;
+                if (!row.movingFocus.contains(focused)) row.movingFocus.add(focused);
+            }
         }
     }
 
@@ -337,7 +352,11 @@ final class HomeRows {
         boolean moving = false;
         for (Row row : rows) {
             moving |= row.x.step(dt);
-            for (int j = 0; j < row.cards.size(); j++) moving |= row.cards.get(j).focus.step(dt);
+            for (int i = row.movingFocus.size() - 1; i >= 0; i--) {
+                Card card = row.movingFocus.get(i);
+                if (card.focus.step(dt)) moving = true;
+                else row.movingFocus.remove(i);
+            }
         }
         return moving;
     }
@@ -358,10 +377,11 @@ final class HomeRows {
         }
         float cardY = y + CARD_TOP, tx = row.x.value;
         int n = row.cards.size();
-        for (int j = 0; j < n; j++) {
+        int first = Math.max(0, (int) Math.floor((-40 - 96 - tx - row.w) / row.pitch) + 1);
+        int last = Math.min(n - 1, (int) Math.floor((1960 - 96 - tx) / row.pitch));
+        for (int j = first; j <= last; j++) {
             if (j == row.col) continue;
             float x = 96 + j * row.pitch + tx;
-            if (x + row.w < -40 || x > 1960) continue;
             drawCard(c, row, row.cards.get(j), x, cardY, ia, a);
         }
         float x = 96 + row.col * row.pitch + tx;
@@ -388,11 +408,13 @@ final class HomeRows {
         if (cd.bmp != null) {
             fx.roundImage(c, cd.bmp, cd.shader, w, h, rad, ia);
         } else {
+            if (cd.gradient == null) cd.gradient = Fx.placeholder(cd.name, w, h);
             fx.fill.setShader(cd.gradient);
             fx.fill.setAlpha(ia);
             fx.rect.set(0, 0, w, h);
             c.drawRoundRect(fx.rect, rad, rad, fx.fill);
             fx.fill.setShader(null);
+            if (cd.phText == null) cd.phText = Fx.layout(cd.name, fx.cardPh, Math.round(w - 40), 2, Layout.Alignment.ALIGN_CENTER, 8);
             cd.phText.getPaint().setColor(Fx.alpha(0xB8FFFFFF, a));   // calm: the title dimmed on the dark tile
             c.save();
             c.translate(20, (h - cd.phText.getHeight()) / 2f);

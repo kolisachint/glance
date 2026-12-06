@@ -62,7 +62,7 @@ final class SearchScreen {
         Bitmap bmp;
         BitmapShader shader;
         boolean want, loading;
-        long enteredAt;
+        long enteredAt, imageEnteredAt;
         final Spring focus = new Spring(0.2f, 1f, 0);
     }
 
@@ -178,7 +178,7 @@ final class SearchScreen {
         for (int i = 0; i < tiles.size(); i++) {
             Tile t = tiles.get(i);
             m |= t.focus.step(dt);
-            m |= now - t.enteredAt < 180;
+            m |= now - t.enteredAt < 180 || t.imageEnteredAt != 0 && now - t.imageEnteredAt < 180;
         }
         return m;
     }
@@ -489,6 +489,7 @@ final class SearchScreen {
         if (t.loading || t.bmp != null) Images.cancel(t);
         t.bmp = null;
         t.shader = null;
+        t.imageEnteredAt = 0;
         t.loading = t.want = false;
         want(t, on);
     }
@@ -667,6 +668,7 @@ final class SearchScreen {
             if (!tile.want || b == null) return;
             tile.bmp = b;
             tile.shader = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            tile.imageEnteredAt = SystemClock.uptimeMillis();
             home.wake();
         })) t.loading = false;
     }
@@ -862,14 +864,14 @@ final class SearchScreen {
         long age = SystemClock.uptimeMillis() - t.enteredAt;
         int layer = age < 180 ? c.saveLayerAlpha(0, 0, w, h, Math.max(0, (int) (255 * age / 180))) : -1;
         fx.drop(c, 0, 0, w, h, rad, 4, 12, 0.3f);
+        fx.fill.setColor(0xFF000000);
+        fx.fill.setShader(t.gradient);
+        fx.rect.set(0, 0, w, h);
+        c.drawRoundRect(fx.rect, rad, rad, fx.fill);
+        fx.fill.setShader(null);
         if (t.bmp != null) {
-            fx.roundImage(c, t.bmp, t.shader, w, h, rad, 255);
-        } else {
-            fx.fill.setColor(0xFF000000);
-            fx.fill.setShader(t.gradient);
-            fx.rect.set(0, 0, w, h);
-            c.drawRoundRect(fx.rect, rad, rad, fx.fill);
-            fx.fill.setShader(null);
+            float imageAlpha = Ui.clamp((SystemClock.uptimeMillis() - t.imageEnteredAt) / 180f);
+            fx.roundImage(c, t.bmp, t.shader, w, h, rad, Math.round(255 * imageAlpha));
         }
         fx.fill.setShader(t.title != null ? shade : null);
         fx.fill.setColor(t.title != null ? 0xFF000000 : 0x66000000);
