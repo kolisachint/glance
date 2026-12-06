@@ -757,13 +757,17 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         hero.draw(c, 1, zone == Z_ACT ? actIndex : -1, actFocus);
         if (rows.first() < 0) drawEmpty(c);
         drawTop(c);
-        c.save();
-        c.clipRect(0, 596, 1920, 1200);
-        float base = 620 - rowsY.value;
-        for (int r = 0; r < HomeRows.COUNT; r++) rows.drawRow(c, r, base + rows.top(r), zone == Z_ROWS ? focusRow : -1, 1);
-        drawShelfRow(c, base + rows.top(HomeRows.COUNT));
-        drawShortRow(c, base + rows.top(HomeRows.COUNT) + SHORT_BLOCK);
-        c.restore();
+        // Below y 596 the drawer's scrim is opaque once the drawer is a third up (drawn below): rows and shelf drawn under it
+        // would not show, so they are not drawn at all (the same pixels, without the work).
+        if (d < 1 / 3f) {
+            c.save();
+            c.clipRect(0, 596, 1920, 1200);
+            float base = 620 - rowsY.value;
+            for (int r = 0; r < HomeRows.COUNT; r++) rows.drawRow(c, r, base + rows.top(r), zone == Z_ROWS ? focusRow : -1, 1);
+            drawShelfRow(c, base + rows.top(HomeRows.COUNT));
+            drawShortRow(c, base + rows.top(HomeRows.COUNT) + SHORT_BLOCK);
+            c.restore();
+        }
         c.restore();
         if (d > 0.002f) {
             // The drawer opens over a home that fades: the hero and the buttons to a third, the rows away.
