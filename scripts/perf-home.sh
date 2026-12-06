@@ -26,6 +26,8 @@ adb get-state >/dev/null
 printf 'APK_SHA256='
 shasum -a 256 "$APK" | awk '{print $1}'
 adb install -r "$APK" >/dev/null
+# A fresh install is recompiled in the background; let that finish so it does not count as jank.
+adb shell cmd package compile -m speed -f "$PACKAGE" >/dev/null 2>&1 || true
 
 # Force-stop each time, show Fire OS launcher, then use the real in-app route.
 starts=()
@@ -54,7 +56,8 @@ print(sec+int(parts.group(2)))
   printf 'cold_run_%s displayed_ms=%s total_ms=%s\n' "$run" "$displayed" "$total"
 done
 
-# Keep the fifth launch alive; clear only gfxinfo's process-aggregated stats.
+# Keep the fifth launch alive; let the rows load (network data) before the burst; clear only gfxinfo's aggregated stats.
+sleep "${PERF_SETTLE:-15}"
 [[ -n "$(adb shell pidof "$PACKAGE:home" | tr -d '\r')" ]] || { echo "Home process not running" >&2; exit 1; }
 adb shell dumpsys gfxinfo "$PACKAGE:home" reset >/dev/null
 # Device-side loop avoids per-event host/ADB startup jitter. Events are 120ms apart.
