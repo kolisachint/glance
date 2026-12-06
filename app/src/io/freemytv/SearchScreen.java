@@ -29,7 +29,7 @@ final class SearchScreen {
      * bottom centre: the field lands at y 268, the last key row ends at 893.
      */
     private static final float VOICE_SCALE = 0.78f;
-    private static final long DEBOUNCE_MS = 250;
+    private static final long DEBOUNCE_MS = 160;
     /** How lit the first result is while the keyboard has the focus (1 = focused). */
     private static final float DEFAULT_FOCUS = 0.55f;
 
@@ -62,6 +62,7 @@ final class SearchScreen {
         Bitmap bmp;
         BitmapShader shader;
         boolean want, loading;
+        long enteredAt;
         final Spring focus = new Spring(0.2f, 1f, 0);
     }
 
@@ -69,7 +70,7 @@ final class SearchScreen {
     private final Fx fx;
     final Spring anim = new Spring(0.14f, 1f, 0);
     boolean open;
-    private String query = "", shown = "";
+    private String query = "", shown = "", renderedQuery = "";
     private int area = KEYS, kr, kc, resRow, resIdx;
     private int mode = MODE_IDLE;
     private int state = IDLE;
@@ -173,7 +174,12 @@ final class SearchScreen {
 
     boolean step(float dt) {
         boolean m = anim.step(dt) | listY.step(dt);
-        for (int i = 0; i < tiles.size(); i++) m |= tiles.get(i).focus.step(dt);
+        long now = SystemClock.uptimeMillis();
+        for (int i = 0; i < tiles.size(); i++) {
+            Tile t = tiles.get(i);
+            m |= t.focus.step(dt);
+            m |= now - t.enteredAt < 180;
+        }
         return m;
     }
 
@@ -317,8 +323,10 @@ final class SearchScreen {
                 lastAsked = asked;
                 lastResult = result;
             }
-            // The same tiles again (the details arrived): updated where they are, so focus and pictures stay.
-            if (mode == MODE_LIST && sameTiles(result)) refresh(result); else layoutResults(result);
+            // The same query's source/detail waves merge into stable slots; a new query starts a fresh list.
+            if (mode == MODE_LIST && asked.equals(renderedQuery) && resultHasTiles(result)) mergeTiles(result);
+            else layoutResults(result);
+            renderedQuery = asked;
             if (result.failed && mode == MODE_LIST) status = Ui.tr("No connection for titles. Type a letter to search again.");
             if (!result.partial && !result.failed && asked.length() >= 3 && (!result.titles.isEmpty() || !result.apps.isEmpty())) Prefs.addRecentSearch(asked);
             if (heardAt != 0 && (!result.titles.isEmpty() || !result.apps.isEmpty())) {
@@ -393,6 +401,7 @@ final class SearchScreen {
                 Tile t = new Tile();
                 Object o = list.get(i);
                 if (o instanceof Title) makeTitle(t, (Title) o, i == 0); else makeApp(t, (Search.AppMatch) o);
+                t.enteredAt = SystemClock.uptimeMillis();
                 t.y = y;
                 y += t.h + GAP;
                 tiles.add(t);
@@ -413,21 +422,35 @@ final class SearchScreen {
         return list;
     }
 
-    /** A newer answer for the query on screen, with the same tiles in the same order. Titles keep their
-     * identity across the TMDB resolve (a Cinemeta hit is `movie:tt123`, detailed it is `movie:456`), so each
-     * detail wave updates in place instead of rebuilding the list (which would cancel the first tile's picture
-     * and restart its focus spring: the flicker). */
-    private boolean sameTiles(Search.Result r) {
+    /** Merge each source wave into stable slots: existing tiles never move or restart their image/focus work. */
+    private boolean resultHasTiles(Search.Result r) { return !r.titles.isEmpty() || !r.apps.isEmpty(); }
+
+    private void mergeTiles(Search.Result r) {
         List<Object> list = items(r);
-        if (list.size() != tiles.size()) return false;
         for (int i = 0; i < list.size(); i++) {
-            Tile t = tiles.get(i);
             Object o = list.get(i);
-            boolean same = o instanceof Title ? t.title != null && sameTitle(t.title, (Title) o)
-                    : t.app != null && t.app.pkg.equals(((Search.AppMatch) o).pkg);
-            if (!same) return false;
+            Tile t = findTile(o);
+            if (t == null) {
+                t = new Tile();
+                if (o instanceof Title) makeTitle(t, (Title) o, tiles.isEmpty()); else makeApp(t, (Search.AppMatch) o);
+                t.y = tiles.isEmpty() ? 12 : tiles.get(tiles.size() - 1).y + tiles.get(tiles.size() - 1).h + GAP;
+                t.enteredAt = SystemClock.uptimeMillis();
+                tiles.add(t);
+            } else if (o instanceof Title && o != t.title) {
+                updateTitle(t, (Title) o, tiles.indexOf(t) == 0);
+            }
         }
-        return true;
+        mode = MODE_LIST;
+        retarget();
+        home.wake();
+    }
+
+    private Tile findTile(Object o) {
+        for (Tile t : tiles) {
+            if (o instanceof Title ? t.title != null && sameTitle(t.title, (Title) o)
+                    : t.app != null && t.app.pkg.equals(((Search.AppMatch) o).pkg)) return t;
+        }
+        return null;
     }
 
     /** Same title across detail waves: same IMDb id, or same TMDB id of the same kind. Falls back to key(). */
@@ -684,6 +707,9 @@ final class SearchScreen {
     void draw(Canvas c) {
         float a = Ui.clamp(anim.value);
         if (a <= 0.002f) return;
+        // Keep the overlay opaque while it animates: fading a transparent layer over Home double-exposes both screens.
+        fx.fill.setColor(0xFF070B1E);
+        c.drawRect(0, 0, 1920, 1080, fx.fill);
         int layer = -1;
         if (a < 0.999f) layer = c.saveLayerAlpha(0, 0, 1920, 1080, Math.round(255 * a));
         // The recognizer's overlay takes the top while listening: the whole screen ducks down under it.
@@ -833,6 +859,8 @@ final class SearchScreen {
         c.translate(w / 2, t.y + h / 2);
         c.scale(s, s);
         c.translate(-w / 2, -h / 2);
+        long age = SystemClock.uptimeMillis() - t.enteredAt;
+        int layer = age < 180 ? c.saveLayerAlpha(0, 0, w, h, Math.max(0, (int) (255 * age / 180))) : -1;
         fx.drop(c, 0, 0, w, h, rad, 4, 12, 0.3f);
         if (t.bmp != null) {
             fx.roundImage(c, t.bmp, t.shader, w, h, rad, 255);
@@ -883,6 +911,7 @@ final class SearchScreen {
             }
         }
         if (f > 0.01f) fx.ring(c, 0, 0, w, h, rad, Ui.clamp(f));
+        if (layer >= 0) c.restoreToCount(layer);
         c.restore();
     }
 }
