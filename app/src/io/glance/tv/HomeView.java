@@ -876,7 +876,9 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         float a = HomeHero.ease((d - 0.1f) / 0.5f);
         if (a <= 0.004f) return;
         int layer = -1;
-        if (a < 0.999f) layer = c.saveLayerAlpha(0, 400, 1920, 1080, Math.round(255 * a));
+        // An offscreen layer for the fade is a second full pass on the GPU every frame of the slide: on a Fire Stick it made
+        // the drawer's frames take ~24 ms. Older GPUs get the drawer at full strength, sliding up (the scrim still fades in).
+        if (a < 0.999f && !Ui.LEGACY) layer = c.saveLayerAlpha(0, 400, 1920, 1080, Math.round(255 * a));
         c.translate(0, (1 - Ui.clamp(d)) * 420);
         fx.fill.setColor(fx.tone(0xF2FAFAFC, 0xF51E1E21));
         fx.rect.set(0, 430, 1920, 1200);
@@ -935,7 +937,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
     private void drawSheetLayer(Canvas c) {
         float s = Ui.clamp(sheet.value);
         if (s <= 0.001f) return;
-        int layer = s < 0.999f ? c.saveLayerAlpha(0, 0, w, h, Math.round(255 * s)) : -1;
+        int layer = s < 0.999f && !Ui.LEGACY ? c.saveLayerAlpha(0, 0, w, h, Math.round(255 * s)) : -1;
         float scale = 1.04f - 0.04f * s;
         c.save();
         c.scale(scale, scale, w / 2f, h / 2f);
