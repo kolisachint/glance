@@ -61,6 +61,14 @@ install_one() {
       adb -s "$serial" uninstall "$pkg" || result=1
     done
     adb -s "$serial" install -r "$APK" || result=1
+    # Fire TV: the Home-button service needs WRITE_SECURE_SETTINGS (granted here) and is put on the list; the app is
+    # started once so the service binds (a force-stopped app gets no boot broadcast).
+    if [[ "$(adb -s "$serial" shell getprop ro.product.manufacturer 2>/dev/null | tr -d '\r')" == "Amazon" ]]; then
+      adb -s "$serial" shell pm grant io.glance.tv android.permission.WRITE_SECURE_SETTINGS || result=1
+      adb -s "$serial" shell "settings put secure enabled_accessibility_services io.glance.tv/io.glance.tv.FireHomeService" || result=1
+      adb -s "$serial" shell settings put secure accessibility_enabled 1 || result=1
+      adb -s "$serial" shell am start -n io.glance.tv/.SettingsActivity >/dev/null 2>&1 || true
+    fi
     if ((result == 0)); then echo "[$target] SUCCESS"; else echo "[$target] FAILED"; fi
   } >"$logfile" 2>&1
   return "$result"

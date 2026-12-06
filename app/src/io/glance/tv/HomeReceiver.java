@@ -8,11 +8,15 @@ import android.content.Intent;
 public class HomeReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
+        // Fire TV: Fire OS clears the Home-button service at boot and after an update; put it back, then open Glance.
+        if (HomeMode.AMAZON && (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                || "android.intent.action.QUICKBOOT_POWERON".equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))) {
+            FireHomeService.enableSelf(context);
+            if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) context.startActivity(new Intent(context, FireHomeActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        }
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             Prefs.endSession();   // a PIN session from before the restart is over
-            // Fire TV: Glance comes up after the boot (FireHomeService keeps it on the Home button after that).
-            if (HomeMode.AMAZON) context.startActivity(new Intent(context, FireHomeActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             HomeMode.bootCheck(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             HomeMode.verify(context);   // app updated: complete Glance mode if something is missing

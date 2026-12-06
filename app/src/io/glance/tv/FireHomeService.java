@@ -2,7 +2,11 @@ package io.glance.tv;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.ActivityOptions;
+import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -23,6 +27,34 @@ public class FireHomeService extends AccessibilityService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long lastRedirect = -1_000_000L;   // long ago (not MIN_VALUE: now - MIN_VALUE overflows)
+
+    /**
+     * Fire OS clears the enabled accessibility services at boot. With WRITE_SECURE_SETTINGS (pm grant, once over adb),
+     * the boot and update receivers put this service back on the list. Other services stay as they are.
+     */
+    static void enableSelf(Context c) {
+        if (c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+            AppLog.w("fire home: WRITE_SECURE_SETTINGS not granted, the Home button service stays off");
+            return;
+        }
+        try {
+            ContentResolver r = c.getContentResolver();
+            String me = c.getPackageName() + "/" + FireHomeService.class.getName();
+            String cur = Settings.Secure.getString(r, "enabled_accessibility_services");
+            StringBuilder list = new StringBuilder();
+            if (cur != null && !cur.equals("null")) {
+                for (String one : cur.split(":")) {
+                    if (one.isEmpty() || one.equals(me)) continue;
+                    list.append(list.length() > 0 ? ":" : "").append(one);
+                }
+            }
+            list.append(list.length() > 0 ? ":" : "").append(me);
+            Settings.Secure.putString(r, "enabled_accessibility_services", list.toString());
+            Settings.Secure.putInt(r, "accessibility_enabled", 1);
+        } catch (RuntimeException e) {
+            AppLog.w("fire home: " + e);
+        }
+    }
 
     @Override protected void onServiceConnected() {
         if (!HomeMode.AMAZON) disableSelf();
