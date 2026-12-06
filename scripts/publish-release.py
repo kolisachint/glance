@@ -45,7 +45,11 @@ def validate_files(root: Path, tag: str, directory: Path) -> list[Path]:
 
 
 def gh(*args: str):
-    return subprocess.run(["gh", *args], check=True, text=True, capture_output=True)
+    try:
+        return subprocess.run(["gh", *args], check=True, text=True, capture_output=True)
+    except subprocess.CalledProcessError as error:
+        # Keep gh's own reason in the CI log instead of only its exit status.
+        raise ValueError(f"gh {' '.join(args[:2])} failed: {error.stderr.strip()}") from error
 
 
 def draft(tag: str) -> dict:

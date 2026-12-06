@@ -68,6 +68,8 @@ jobs:
       - name: Check version and require an unpublished draft
         env:
           GH_TOKEN: ${{ github.token }}
+          # The workspace root is not a git checkout, so gh cannot infer the repository.
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python3 - "$TAG" <<'PYCODE'
@@ -161,5 +163,6 @@ jobs:
       - name: Verify the download, attach it to the draft, then publish
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: python3 trusted/scripts/publish-release.py --root release "$TAG" dist

@@ -218,6 +218,11 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("merge-base --is-ancestor", self.source)
         self.assertNotIn("run: python3 scripts/publish-release.py", self.source)
 
+    def test_gh_has_repository_outside_a_git_checkout(self):
+        # The workspace root is not a git repository; gh needs GH_REPO to find the release.
+        for name in ["validate", "publish"]:
+            self.assertIn("GH_REPO: ${{ github.repository }}", self.job(name))
+
     def test_all_checkouts_drop_credentials(self):
         for workflow in sorted(self.workflows.glob("*.yml")):
             text = workflow.read_text()
