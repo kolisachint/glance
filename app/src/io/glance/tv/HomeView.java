@@ -1355,8 +1355,32 @@ final class HomeView extends View implements Choreographer.FrameCallback {
             x += tw + gap;
         }
         crispLogos.clear();
+        warmLogos();
     }
 
+    /**
+     * A tile's logo is scaled to its size the first time it is drawn: on a Fire TV that took up to ~10 ms a logo, in the
+     * frame the shelf scrolled into view. So after the shelf is laid out, the logos are made in the background, one every
+     * 40 ms, and a draw finds them ready.
+     */
+    private int warmAt;
+    private final Runnable warmLogo = new Runnable() {
+        @Override public void run() {
+            int n = shelf.size();
+            if (warmAt >= n * 4 || tileRects.length != n) return;
+            HomeApps.Item it = shelf.get(warmAt / 4);
+            int v = warmAt % 4;     // focused and resting, each for the light and the dark logo
+            if (v < 2 || it.logoDark != null) crispLogo(it, v >= 2, (v & 1) == 1);
+            warmAt++;
+            handler.postDelayed(this, 40);
+        }
+    };
+
+    private void warmLogos() {
+        handler.removeCallbacks(warmLogo);
+        warmAt = 0;
+        handler.postDelayed(warmLogo, 200);
+    }
 
 
     /** "Wi-Fi, Home-5G": the shortcut's name, with its status when it has one. */
