@@ -26,6 +26,8 @@ final class Shadows {
     boolean dither;
     /** Always the cached nine-slice (the new home draws every shadow this way, on any Android). */
     boolean always;
+    /** Draw the whole shadow from one cached bitmap (the older GPUs' path; the nine-slice stays for the rest). */
+    boolean whole;
 
     /** Draws `shape` (radius `r`) with `paint`, whose BlurMaskFilter was made with radius `blur`. */
     void draw(Canvas c, RectF shape, float r, float blur, Paint paint) {
@@ -35,6 +37,16 @@ final class Shadows {
         }
         int radius = Math.max(0, Math.round(r)), b = Math.max(1, Math.round(blur));
         int m = (int) Math.ceil(b * 1.8f) + 1;        // how far the blur spreads outside the shape
+        if (whole && !dither) {
+            // One bitmap for the whole shadow: 1 draw instead of 9 (the row's cards each had 9 per frame).
+            int fw = Math.round(shape.width()) + 2 * m, fh = Math.round(shape.height()) + 2 * m;
+            Bitmap full = wholeMask(radius, b, m, fw, fh);
+            tint.setColor(paint.getColor());
+            tint.setFilterBitmap(!dither);
+            dst.set(shape.left - m, shape.top - m, shape.left - m + fw, shape.top - m + fh);
+            c.drawBitmap(full, null, dst, tint);
+            return;
+        }
         int corner = radius + 2 * m;                  // the slice that holds the curve and the blur on both sides of it
         int w = slices(shape.left - m, shape.right + m, corner, xs, sx);
         int h = slices(shape.top - m, shape.bottom + m, corner, ys, sy);
@@ -67,6 +79,22 @@ final class Shadows {
         out[0] = from; out[1] = from; out[2] = to; out[3] = to;
         src[0] = 0; src[1] = 0; src[2] = size; src[3] = size;
         return size;
+    }
+
+    private Bitmap wholeMask(int radius, int b, int m, int w, int h) {
+        long key = (long) radius << 48 | (long) b << 40 | (long) w << 20 | h | (1L << 62);
+        Bitmap mask = cache.get(key);
+        if (mask != null) return mask;
+        Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF000000);
+        p.setMaskFilter(new BlurMaskFilter(b, BlurMaskFilter.Blur.NORMAL));
+        new Canvas(full).drawRoundRect(m, m, w - m, h - m, radius, radius, p);
+        mask = full.extractAlpha();
+        full.recycle();
+        if (cache.size() > 64) cache.clear();
+        cache.put(key, mask);
+        return mask;
     }
 
     private Bitmap mask(int radius, int b, int m, int w, int h, boolean dither) {

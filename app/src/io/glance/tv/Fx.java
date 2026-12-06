@@ -140,6 +140,7 @@ final class Fx {
         rect.set(l, t + dy, r, b + dy);
         shadow.setColor(alpha(0xFF000000, a));
         shadows.dither = dark();
+        shadows.whole = Ui.LEGACY;
         shadows.draw(c, rect, radius, blur, shadow);
     }
 
