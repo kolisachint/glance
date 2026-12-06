@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.TextView;
 
 /**
@@ -17,7 +18,10 @@ import android.widget.TextView;
  */
 public class HomeActivity extends Activity {
     private HomeView home;
+    private View launchView;
+    private boolean resumed;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
+    private final Runnable showHome = this::showHome;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -34,15 +38,18 @@ public class HomeActivity extends Activity {
             setContentView(t);
             return;
         }
-        Ui.init(this);
-        home = new HomeView(this);
-        setContentView(home);
-        getWindow().setBackgroundDrawable(null);
-        final String asked = searchQuery(getIntent());   // started by the Assistant's or the system's search
-        if (asked != null) {
-            setIntent(new Intent(Intent.ACTION_MAIN));   // recreate() must not search again
-            home.post(() -> home.searchFor(asked));
-        }
+        // Let the themed window paint one background-only frame before fonts and the full home view are initialized.
+        launchView = new View(this) {
+            private boolean posted;
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                if (!posted) {
+                    posted = true;
+                    postDelayed(showHome, 48);
+                }
+            }
+        };
+        setContentView(launchView);
     }
 
     /** What the Assistant or the system searched for (android.intent.action.SEARCH, the Assistant's SEARCH_ACTION), or null. */
@@ -54,8 +61,23 @@ public class HomeActivity extends Activity {
         return q == null || q.trim().isEmpty() ? null : q.trim();
     }
 
+    private void showHome() {
+        if (isFinishing() || home != null) return;
+        Ui.init(this);
+        home = new HomeView(this);
+        setContentView(home);
+        getWindow().setBackgroundDrawable(null);
+        final String asked = searchQuery(getIntent());   // started by the Assistant's or the system's search
+        if (asked != null) {
+            setIntent(new Intent(Intent.ACTION_MAIN));   // recreate() must not search again
+            home.post(() -> home.searchFor(asked));
+        }
+        if (resumed) home.resume();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (prefsVersion != Prefs.version) {
             prefsVersion = Prefs.version;
             HomeData.get(this).settingsChanged();
@@ -66,6 +88,7 @@ public class HomeActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        resumed = false;
         if (home != null) home.pause();
         super.onPause();
     }
@@ -80,6 +103,7 @@ public class HomeActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (launchView != null) launchView.removeCallbacks(showHome);
         if (home != null) home.destroy();
         super.onDestroy();
     }

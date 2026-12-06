@@ -2,6 +2,7 @@ package io.glance.tv;
 
 import android.app.ActivityManager;
 import android.app.Application;
+import android.os.Build;
 import android.os.Process;
 
 import java.util.List;
@@ -16,6 +17,7 @@ public class App extends Application {
 
     /** Whether this process is the home screen's (:home): the PIN session belongs to it. */
     private boolean isHomeProcess() {
+        if (Build.VERSION.SDK_INT >= 28) return Application.getProcessName().endsWith(":home");
         ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         List<ActivityManager.RunningAppProcessInfo> procs = am == null ? null : am.getRunningAppProcesses();
         if (procs != null) for (ActivityManager.RunningAppProcessInfo p : procs) {

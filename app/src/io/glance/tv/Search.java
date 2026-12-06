@@ -131,7 +131,7 @@ final class Search {
         int tmdb = PENDING, cinemeta = PENDING;
         int cinemetaLeft = 2;                       // Cinemeta's movie and show jobs still to answer
         int left;                                   // jobs still to come: the sources, then each shown title's details
-        Net.Cancel retry;                           // TMDB's one retry, cut with the query
+        volatile Net.Cancel retry;                  // TMDB's one retry, cut with the query
         boolean done;
 
         Run(Context app, String text, Callback cb) {
@@ -147,7 +147,6 @@ final class Search {
                 done = true;
                 Work.MAIN.removeCallbacks(deadline);
             }
-            merge();
             Result r = new Result();
             r.query = text;
             r.apps = new ArrayList<>(apps);
@@ -184,9 +183,10 @@ final class Search {
         }
 
         /** Cuts this query's requests, the TMDB retry too (any thread). */
-        synchronized void cut() {
+        void cut() {
             cancel.cancel();
-            if (retry != null) retry.cancel();
+            Net.Cancel again = retry;
+            if (again != null) again.cancel();
         }
 
         /** A title from Cinemeta or the TV is already in (lock held). */
@@ -200,6 +200,11 @@ final class Search {
             if (t.imdbId.isEmpty()) return false;
             for (Hit h : hits) if (h.source == Hit.TMDB && t.imdbId.equals(h.t.imdbId)) return true;
             return false;
+        }
+
+        void updateTop(Hit hit) {
+            int index = shown.indexOf(hit);
+            if (index >= 0 && index < top.size()) top.set(index, hit.t);
         }
 
         /**
@@ -268,12 +273,14 @@ final class Search {
                 run.apps = apps;
                 run.hits.addAll(local);
                 if (!net) {
+                    run.queueDetails();
                     run.give(true);
                     return;
                 }
                 // Without a TMDB key TMDB is failed from the start; Cinemeta needs no key and still answers.
                 run.left = Tmdb.hasKey() ? 3 : 2;
                 if (!Tmdb.hasKey()) run.tmdb = FAILED;
+                run.queueDetails();
                 run.give(false);   // the apps and the titles on the TV: on screen now
                 if (Tmdb.hasKey()) POOL.execute(() -> tmdbSource(run));
                 POOL.execute(() -> cinemetaSource(run, true));
@@ -286,6 +293,7 @@ final class Search {
                 if (run.done) return;
                 run.tmdb = run.cinemeta = FAILED;
                 run.left = 0;
+                run.queueDetails();
                 run.give(true);
             }
         }
@@ -360,8 +368,8 @@ final class Search {
             if (run.done) return;
             if (out != null) hit.t = out;
             if (!wanted) hit.queued = false;   // queued again if it is shown later
+            else run.updateTop(hit);
             run.left--;
-            run.queueDetails();
             run.give(run.left == 0);
         }
     }

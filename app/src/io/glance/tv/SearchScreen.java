@@ -4,10 +4,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.os.SystemClock;
 import android.text.Layout;
 import android.text.StaticLayout;
+import android.util.LruCache;
 import android.view.KeyEvent;
 
 import java.util.ArrayList;
@@ -62,7 +64,7 @@ final class SearchScreen {
         Bitmap bmp;
         BitmapShader shader;
         boolean want, loading;
-        long enteredAt, imageEnteredAt;
+        long imageEnteredAt;
         final Spring focus = new Spring(0.2f, 1f, 0);
     }
 
@@ -83,13 +85,28 @@ final class SearchScreen {
     private final List<Label> labels = new ArrayList<>();
     private final List<List<Chip>> chipRows = new ArrayList<>();
     private final List<Tile> tiles = new ArrayList<>();
+    private final LruCache<String, StaticLayout> overviewLayouts = new LruCache<>(32);
+    private Search.Result pendingResult;
+    private String pendingQuery;
+    private final Rect clipBounds = new Rect();
+    private int promptBucket = -1;
+    private boolean resultFramePosted;
+    private final Runnable applyPendingResult = () -> {
+        resultFramePosted = false;
+        Search.Result result = pendingResult;
+        String asked = pendingQuery;
+        pendingResult = null;
+        pendingQuery = null;
+        if (result != null) applyResult(asked, result);
+        if (pendingResult != null) postResultFrame();
+    };
     private final Spring listY = new Spring(0.2f, 1f, 0);
     private boolean caret = true;
     private final Runnable blink = new Runnable() {
         @Override public void run() {
             if (!open) return;
             caret = !caret;
-            home.postInvalidate();
+            invalidateHeader();
             home.handler().postDelayed(this, 530);
         }
     };
@@ -137,6 +154,10 @@ final class SearchScreen {
 
     void open(List<String> trendingTitles) {
         open = true;
+        pendingResult = null;
+        pendingQuery = null;
+        resultFramePosted = false;
+        home.handler().removeCallbacks(applyPendingResult);
         Search.warm(home.context());
         trending = trendingTitles;
         query = "";
@@ -150,7 +171,7 @@ final class SearchScreen {
         resRow = resIdx = 0;
         status = "";
         live = ready = false;
-        anim.target = 1;
+        anim.snap(1);
         home.handler().removeCallbacks(blink);
         home.handler().postDelayed(blink, 530);
         layoutResults(null);
@@ -160,8 +181,12 @@ final class SearchScreen {
     void close() {
         open = false;
         live = ready = false;
-        anim.target = 0;
+        anim.snap(0);
         home.handler().removeCallbacks(run);
+        home.handler().removeCallbacks(applyPendingResult);
+        pendingResult = null;
+        pendingQuery = null;
+        resultFramePosted = false;
         home.handler().removeCallbacks(pulse);
         home.handler().removeCallbacks(blink);
         Search.cancel();
@@ -173,12 +198,12 @@ final class SearchScreen {
     boolean visible() { return open || anim.value > 0.002f; }
 
     boolean step(float dt) {
-        boolean m = anim.step(dt) | listY.step(dt);
+        boolean m = listY.step(dt);
         long now = SystemClock.uptimeMillis();
         for (int i = 0; i < tiles.size(); i++) {
             Tile t = tiles.get(i);
             m |= t.focus.step(dt);
-            m |= now - t.enteredAt < 180 || t.imageEnteredAt != 0 && now - t.imageEnteredAt < 180;
+            m |= t.imageEnteredAt != 0 && now - t.imageEnteredAt < 180;
         }
         return m;
     }
@@ -294,53 +319,86 @@ final class SearchScreen {
         home.handler().removeCallbacks(run);
         // 3+ letters search the network; 1-2 letters match only apps on the TV (Search.query answers
         // those without touching /search/multi).
+        boolean relayout = false;
         if (query.trim().length() >= 1) {
             state = LOADING;
             status = "";
-            if (!hasLast) layoutResults(null);   // nothing to keep on screen: show "Searching\u2026"
-            else showFiltered();                 // the last results, narrowed by title, while the network answers
+            if (!hasLast && promptBucket != emptyBucket()) {
+                layoutResults(null);
+                relayout = true;
+            }
             if (now) runQuery(true); else home.handler().postDelayed(run, DEBOUNCE_MS);
         } else {
             state = IDLE;
             hasLast = false;
             lastResult = null;
+            promptBucket = -1;
             Search.cancel();
             status = "";
             layoutResults(null);
+            relayout = true;
         }
-        home.wake();
+        if (relayout) home.wake(); else invalidateHeader();
+    }
+
+    private int emptyBucket() {
+        int length = query.trim().length();
+        return length == 0 ? 0 : length < 3 && !sent ? 1 : 3;
+    }
+
+    private void invalidateHeader() {
+        float k = home.scale();
+        home.postInvalidate(Math.round(90 * k), Math.round(32 * k), Math.round(1590 * k), Math.round(148 * k));
     }
 
     private void runQuery(boolean now) {
         final String asked = query.trim();
         if (asked.length() < 1) return;
         state = LOADING;
-        Search.query(home.context(), asked, now, result -> {
-            if (!open || !asked.equals(query.trim())) return;
-            hasLast = true;
-            state = result.partial ? LOADING : DONE;
-            if (!result.failed) {
-                lastAsked = asked;
-                lastResult = result;
-            }
-            // The same query's source/detail waves merge into stable slots; a new query starts a fresh list.
-            if (mode == MODE_LIST && asked.equals(renderedQuery) && resultHasTiles(result)) mergeTiles(result);
-            else layoutResults(result);
-            renderedQuery = asked;
-            if (result.failed && mode == MODE_LIST) status = Ui.tr("No connection for titles. Type a letter to search again.");
-            if (!result.partial && !result.failed && asked.length() >= 3 && (!result.titles.isEmpty() || !result.apps.isEmpty())) Prefs.addRecentSearch(asked);
-            if (heardAt != 0 && (!result.titles.isEmpty() || !result.apps.isEmpty())) {
-                AppLog.w("voice: first results " + (SystemClock.uptimeMillis() - heardAt) + " ms after the words");
-                heardAt = 0;
-            }
-            if (focusFirst && (!result.titles.isEmpty() || !result.apps.isEmpty())) {
-                focusFirst = false;
-                area = RESULTS;
-                resRow = resIdx = 0;
-                retarget();
-            }
+        if (hasLast) {
+            showFiltered();
             home.wake();
-        });
+        }
+        Search.query(home.context(), asked, now, result -> postResult(asked, result));
+    }
+
+    private void postResult(String asked, Search.Result result) {
+        pendingQuery = asked;
+        pendingResult = result;
+        if (resultFramePosted) return;
+        postResultFrame();
+    }
+
+    private void postResultFrame() {
+        resultFramePosted = true;
+        home.handler().postDelayed(applyPendingResult, 16);
+    }
+
+    private void applyResult(String asked, Search.Result result) {
+        if (!open || !asked.equals(query.trim())) return;
+        hasLast = true;
+        state = result.partial ? LOADING : DONE;
+        if (!result.failed) {
+            lastAsked = asked;
+            lastResult = result;
+        }
+        // The same query's source/detail waves merge into stable slots; a new query starts a fresh list.
+        if (mode == MODE_LIST && asked.equals(renderedQuery) && resultHasTiles(result)) mergeTiles(result);
+        else layoutResults(result);
+        renderedQuery = asked;
+        if (result.failed && mode == MODE_LIST) status = Ui.tr("No connection for titles. Type a letter to search again.");
+        if (!result.partial && !result.failed && asked.length() >= 3 && (!result.titles.isEmpty() || !result.apps.isEmpty())) Prefs.addRecentSearch(asked);
+        if (heardAt != 0 && (!result.titles.isEmpty() || !result.apps.isEmpty())) {
+            AppLog.w("voice: first results " + (SystemClock.uptimeMillis() - heardAt) + " ms after the words");
+            heardAt = 0;
+        }
+        if (focusFirst && (!result.titles.isEmpty() || !result.apps.isEmpty())) {
+            focusFirst = false;
+            area = RESULTS;
+            resRow = resIdx = 0;
+            retarget();
+        }
+        home.wake();
     }
 
     // MARK: - Results layout
@@ -355,6 +413,7 @@ final class SearchScreen {
     }
 
     private void layoutResults(Search.Result r) {
+        promptBucket = r == null ? emptyBucket() : -1;
         releaseTiles();
         tiles.clear();
         labels.clear();
@@ -401,7 +460,6 @@ final class SearchScreen {
                 Tile t = new Tile();
                 Object o = list.get(i);
                 if (o instanceof Title) makeTitle(t, (Title) o, i == 0); else makeApp(t, (Search.AppMatch) o);
-                t.enteredAt = SystemClock.uptimeMillis();
                 t.y = y;
                 y += t.h + GAP;
                 tiles.add(t);
@@ -434,7 +492,6 @@ final class SearchScreen {
                 t = new Tile();
                 if (o instanceof Title) makeTitle(t, (Title) o, tiles.isEmpty()); else makeApp(t, (Search.AppMatch) o);
                 t.y = tiles.isEmpty() ? 12 : tiles.get(tiles.size() - 1).y + tiles.get(tiles.size() - 1).h + GAP;
-                t.enteredAt = SystemClock.uptimeMillis();
                 tiles.add(t);
             } else if (o instanceof Title && o != t.title) {
                 updateTitle(t, (Title) o, tiles.indexOf(t) == 0);
@@ -520,7 +577,12 @@ final class SearchScreen {
         t.tag = best ? tagBest + " \u00B7 " + kind : kind;
         t.name = Fx.fit(title.title, fx.shTitle, 900);
         t.meta = Fx.fit(title.metaLine() + (title.ratingText().isEmpty() ? "" : " \u00B7 " + (title.imdbRating ? "IMDb " : "TMDB ") + title.ratingText()), fx.shMeta, 900);
-        t.overview = Fx.layout(title.overview, fx.shOv, 760, 2, Layout.Alignment.ALIGN_NORMAL, 40 - fx.shOv.getFontSpacing());
+        String overview = title.overview == null ? "" : title.overview;
+        t.overview = overviewLayouts.get(overview);
+        if (t.overview == null) {
+            t.overview = Fx.layout(overview, fx.shOv, 760, 2, Layout.Alignment.ALIGN_NORMAL, 40 - fx.shOv.getFontSpacing());
+            overviewLayouts.put(overview, t.overview);
+        }
         t.url = title.backdropUrl(780);   // a ~1100 px tile: w780 (w1280 is for the full-screen hero)
         t.gradient = Fx.placeholder(title.title, TILE_W, TILE_H);
         List<String> seen = new ArrayList<>();
@@ -707,13 +769,11 @@ final class SearchScreen {
     // MARK: - Drawing (design space)
 
     void draw(Canvas c) {
-        float a = Ui.clamp(anim.value);
-        if (a <= 0.002f) return;
-        // Keep the overlay opaque while it animates: fading a transparent layer over Home double-exposes both screens.
+        if (!open) return;
+        // The opaque first frame avoids double-exposing Home; drawing directly also avoids a full-screen fade layer.
         fx.fill.setColor(0xFF070B1E);
         c.drawRect(0, 0, 1920, 1080, fx.fill);
-        int layer = -1;
-        if (a < 0.999f) layer = c.saveLayerAlpha(0, 0, 1920, 1080, Math.round(255 * a));
+        c.getClipBounds(clipBounds);
         // The recognizer's overlay takes the top while listening: the whole screen ducks down under it.
         boolean duck = home.voiceActive();
         if (duck) {
@@ -768,13 +828,14 @@ final class SearchScreen {
             fx.sNote.setColor(fx.meta());
             c.drawText(status, 112, Fx.base(146, 40, fx.sNote), fx.sNote);
         }
-        keyboard(c);
-        c.save();
-        c.translate(RX, RY);
-        results(c);
-        c.restore();
+        if (clipBounds.bottom > 160 && clipBounds.left < 650) keyboard(c);
+        if (clipBounds.bottom > 160 && clipBounds.right > RX) {
+            c.save();
+            c.translate(RX, RY);
+            results(c);
+            c.restore();
+        }
         if (duck) c.restore();
-        if (layer >= 0) c.restoreToCount(layer);
     }
 
     private void keyboard(Canvas c) {
@@ -861,8 +922,6 @@ final class SearchScreen {
         c.translate(w / 2, t.y + h / 2);
         c.scale(s, s);
         c.translate(-w / 2, -h / 2);
-        long age = SystemClock.uptimeMillis() - t.enteredAt;
-        int layer = age < 180 ? c.saveLayerAlpha(0, 0, w, h, Math.max(0, (int) (255 * age / 180))) : -1;
         fx.drop(c, 0, 0, w, h, rad, 4, 12, 0.3f);
         fx.fill.setColor(0xFF000000);
         fx.fill.setShader(t.gradient);
@@ -913,7 +972,6 @@ final class SearchScreen {
             }
         }
         if (f > 0.01f) fx.ring(c, 0, 0, w, h, rad, Ui.clamp(f));
-        if (layer >= 0) c.restoreToCount(layer);
         c.restore();
     }
 }
