@@ -1358,6 +1358,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
     }
 
 
+
     /** "Wi-Fi, Home-5G": the shortcut's name, with its status when it has one. */
     private String shortLabel(int i) {
         HomeApps.Item it = shortItems.get(i);
@@ -1713,7 +1714,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         }
         if (!search.open && w > 0 && rows.has(focusRow)) {
             HomeRows.Card card = rows.card(focusRow, rows.rows[focusRow].col);
-            hero.show(card, card != null && card.cont != null ? rows.match(card.cont) : null, focusRow);
+            hero.show(card, card != null && card.cont != null ? rows.match(card.cont) : null, focusRow, zone == Z_ROWS && !snap);
             if (zone == Z_ACT) actIndex = Math.max(0, Math.min(hero.pillCount() - 1, actIndex));
             rows.window(rows.has(focusRow) ? focusRow : HomeRows.COUNT, k);
         }

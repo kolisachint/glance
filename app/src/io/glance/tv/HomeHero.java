@@ -19,7 +19,7 @@ import java.util.List;
  * Geometry is the mock's (mock.css: eyebrow 190, title 238, chips 374, meta 444, actions 514).
  */
 final class HomeHero {
-    private static final long FADE_MS = 150, DEBOUNCE_MS = 250;
+    private static final long FADE_MS = 150, DEBOUNCE_MS = 250, SETTLE_MS = 150;
     private static final Object TAG = new Object();
     static final float X = 0, W = 1920, H = 620;
     /** The picture's box: top and right edges flush, the title column (x < 680) on the plain page. */
@@ -63,6 +63,10 @@ final class HomeHero {
     private Slide cur = new Slide(), old;
     private long fadeAt;
     private final Runnable load = this::loadNow;
+    private final Runnable settle = this::showPending;
+    private HomeRows.Card pendingCard;
+    private Title pendingMatch;
+    private int pendingRow;
     private int imgW = 1240, imgH = 620;
 
     HomeHero(HomeView home, Fx fx) {
@@ -75,9 +79,39 @@ final class HomeHero {
         imgH = Math.round(H * k);
     }
 
-    /** Shows the card the focus is on (`row` is its HomeRows row, for the eyebrow); `match` is its full data when we have it. */
-    void show(HomeRows.Card card, Title match, int row) {
+    /**
+     * Shows the card the focus is on (`row` is its HomeRows row, for the eyebrow); `match` is its full data when we have it.
+     * `rowMove`: while the focus is moving along a row, the hero waits SETTLE_MS for it to rest, so a fast run doesn't start
+     * a crossfade (two pictures, two texts) for every card it passes.
+     */
+    void show(HomeRows.Card card, Title match, int row, boolean rowMove) {
         if (card == null) return;
+        if (!rowMove || cur.key.isEmpty()) {
+            dropPending();
+            showNow(card, match, row);
+            return;
+        }
+        pendingCard = card;
+        pendingMatch = match;
+        pendingRow = row;
+        home.handler().removeCallbacks(this.settle);
+        home.handler().postDelayed(this.settle, SETTLE_MS);
+    }
+
+    private void showPending() {
+        HomeRows.Card c = pendingCard;
+        if (c == null) return;
+        pendingCard = null;
+        showNow(c, pendingMatch, pendingRow);
+    }
+
+    private void dropPending() {
+        home.handler().removeCallbacks(settle);
+        pendingCard = null;
+        pendingMatch = null;
+    }
+
+    private void showNow(HomeRows.Card card, Title match, int row) {
         String key = card.key();
         if (key.equals(cur.key)) return;
         Slide s = new Slide();
@@ -276,6 +310,7 @@ final class HomeHero {
 
     /** Frees the pictures (home paused or memory low); the next show() asks again. */
     void drop() {
+        dropPending();
         home.handler().removeCallbacks(load);
         Images.cancel(TAG);
         cur.img = null;
