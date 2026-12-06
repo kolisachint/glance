@@ -96,7 +96,55 @@ public class TestData {
             if (e.imdbId.equals("tt0903747")) gotBreaking = !e.removed && e.type.equals("series");
         }
         check(gotRemoved && gotBreaking, "removed entries kept as tombstones, series kept");
+        firstSync();
     }
+
+    /** The first sync after a fresh install (no marker) adopts the whole library, once; never again. */
+    static void firstSync() throws Exception {
+        java.util.List<Stremio.LibItem> lib = Stremio.parseLibrary(new JSONObject(FIRST));
+        check(lib.size() == 5, "first-sync fixture: 5 movie/series entries (got " + lib.size() + ")");
+        Stremio.Remote rem = Stremio.remoteOf(lib);
+        check(rem.present.equals(set("tt0000010", "tt0000011", "tt0000012")), "temp and removed items are not listed: " + rem.present);
+        check(rem.removed.equals(set("tt0000013")) && !rem.present.contains("tt0000014"), "removed kept as a tombstone, temp not even that");
+        java.util.Map<String, Stremio.LibItem> meta = new java.util.HashMap<>();
+        for (Stremio.LibItem e : lib) meta.put(e.imdbId, e);
+        check(Stremio.newestFirst(rem.present, meta).equals(java.util.Arrays.asList("tt0000011", "tt0000010", "tt0000012")),
+                "adopted in Stremio order, most recently modified first: " + Stremio.newestFirst(rem.present, meta));
+
+        // Fresh install: nothing local, no marker, so the whole library is adopted (even items from years ago).
+        Stremio.SyncPlan first = Stremio.plan(set(), set(), rem.present, rem.removed, set(), rem.ctime, Long.MIN_VALUE);
+        check(first.addLocal.equals(set("tt0000010", "tt0000011", "tt0000012")), "first sync adopts every present item");
+        check(first.pushUp.isEmpty() && first.deleteRemote.isEmpty() && first.tombstone.isEmpty() && first.dropLocal.isEmpty(),
+                "first sync on a fresh install changes nothing else");
+
+        // Idempotent: the second run sees them listed and tracked, so nothing is adopted again.
+        java.util.Set<String> listed = new java.util.HashSet<>(first.addLocal), synced = new java.util.HashSet<>(first.addLocal);
+        Stremio.SyncPlan again = Stremio.plan(listed, set(), rem.present, rem.removed, synced, rem.ctime, Long.MIN_VALUE);
+        check(again.addLocal.isEmpty() && again.pushUp.isEmpty() && again.deleteRemote.isEmpty(), "second sync is a no-op");
+
+        // A local removal persists: the tombstone wins over the first-sync rule, nothing is re-adopted.
+        java.util.Set<String> tombLocal = set("tt0000011");
+        java.util.Set<String> listedNow = set("tt0000010", "tt0000012");
+        Stremio.SyncPlan removed = Stremio.plan(listedNow, tombLocal, rem.present, rem.removed, synced, rem.ctime, Long.MIN_VALUE);
+        check(removed.addLocal.isEmpty(), "a local removal is not re-imported by a first sync");
+        check(removed.deleteRemote.equals(set("tt0000011")), "a local removal still goes to Stremio");
+
+        // After the marker, the old library is no longer adopted: only items added after it (within the slack).
+        long marker = Stremio.time("2026-10-24T12:00:00.000Z", 0);
+        Stremio.SyncPlan later = Stremio.plan(set(), set(), rem.present, rem.removed, set(), rem.ctime, marker - 5 * 60_000L);
+        check(later.addLocal.isEmpty(), "after the marker, the old library (all created before it) is not adopted: " + later.addLocal);
+    }
+
+    static final String FIRST = "{\"result\":["
+            // in progress, most recently modified
+            + "{\"_id\":\"tt0000011\",\"name\":\"Dune\",\"type\":\"movie\",\"removed\":false,\"temp\":false,\"_ctime\":\"2015-03-01T10:00:00.000Z\",\"_mtime\":\"2026-10-20T08:00:00.000Z\"},"
+            + "{\"_id\":\"tt0000010\",\"name\":\"Heat\",\"type\":\"movie\",\"removed\":false,\"temp\":false,\"_ctime\":\"2012-01-01T10:00:00.000Z\",\"_mtime\":\"2026-09-01T08:00:00.000Z\"},"
+            + "{\"_id\":\"tt0000012\",\"name\":\"Severance\",\"type\":\"series\",\"removed\":false,\"temp\":false,\"_ctime\":\"2022-06-01T10:00:00.000Z\",\"_mtime\":\"2025-01-01T08:00:00.000Z\"},"
+            // removed in Stremio: a tombstone, never adopted
+            + "{\"_id\":\"tt0000013\",\"name\":\"Gone\",\"type\":\"movie\",\"removed\":true,\"temp\":false,\"_ctime\":\"2014-01-01T10:00:00.000Z\",\"_mtime\":\"2026-01-01T08:00:00.000Z\"},"
+            // opened once, never added to the library: skipped entirely
+            + "{\"_id\":\"tt0000014\",\"name\":\"Temp\",\"type\":\"movie\",\"removed\":false,\"temp\":true,\"_ctime\":\"2026-10-01T10:00:00.000Z\",\"_mtime\":\"2026-10-01T08:00:00.000Z\"}"
+            + "]}";
 
     static java.util.Set<String> set(String... ids) {
         return new java.util.HashSet<>(java.util.Arrays.asList(ids));

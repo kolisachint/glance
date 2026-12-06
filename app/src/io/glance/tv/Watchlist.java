@@ -312,11 +312,9 @@ final class Watchlist {
             return;
         }
         Map<String, Stremio.LibItem> remoteMeta = new LinkedHashMap<>();
-        Set<String> remote = new HashSet<>(), tombRemote = new HashSet<>();
-        for (Stremio.LibItem e : lib) {
-            remoteMeta.put(e.imdbId, e);
-            if (e.removed) tombRemote.add(e.imdbId); else remote.add(e.imdbId);
-        }
+        for (Stremio.LibItem e : lib) remoteMeta.put(e.imdbId, e);
+        Stremio.Remote rem = Stremio.remoteOf(lib);   // temp items are neither listed nor tombstoned
+        Set<String> remote = rem.present, tombRemote = rem.removed;
         Map<String, String> imdbMap = readImdbMap();
         List<String> order = orderKeys();
         List<String> tombKeys = new ArrayList<>(removedKeys());
@@ -355,15 +353,15 @@ final class Watchlist {
             if (!found.isEmpty()) writeImdbMap(imdbMap);
         }
         if (cancel.isCancelled()) return;
-        // NEW-ADDS-ONLY gate: only remote items created at/after the first sync are adopted. Items already
-        // listed locally stay regardless; the owner's old unsynced library is neither imported nor deleted.
+        // FIRST SYNC (fresh install, no marker) adopts the whole library, once. After it, NEW-ADDS-ONLY: only remote
+        // items created at/after the first sync are adopted. Items already listed locally stay regardless; the
+        // owner's old unsynced library is neither imported nor deleted afterwards.
         long marker = firstSyncMarker();
         boolean first = marker <= 0;
         if (first) marker = System.currentTimeMillis();
-        Map<String, Long> remoteCtime = new LinkedHashMap<>();
-        for (Stremio.LibItem e : lib) if (!e.removed) remoteCtime.put(e.imdbId, e.ctime);
+        long since = first ? Long.MIN_VALUE : marker - SYNC_SLACK_MS;
         Set<String> synced = new HashSet<>(readIds(syncedFile()));
-        Stremio.SyncPlan p = Stremio.plan(local, tombLocal, remote, tombRemote, synced, remoteCtime, marker - SYNC_SLACK_MS);
+        Stremio.SyncPlan p = Stremio.plan(local, tombLocal, remote, tombRemote, synced, rem.ctime, since);
         Set<String> pushed = new HashSet<>(readIds(pushedFile()));
         // Re-added on the Stremio side wins: tombstoned here, our deletion already pushed, present there again.
         Set<String> readded = new HashSet<>(p.deleteRemote);
@@ -412,13 +410,13 @@ final class Watchlist {
             for (String imdb : pushedNow) { pushed.remove(imdb); synced.add(imdb); }   // up there now: tracked
             writeIds(pushedFile(), pushed);
             writeIds(syncedFile(), synced);
-            if (first) writeFirstSyncMarker(marker);
         }
         // Canonical keys for the pull (numeric TMDB ids: what Title.key(), the cache and rebuild match).
         // A raw type:tt key would never match its resolved title, so resolve it now, off the lock (fetch()
         // hits the network); unresolvable ones are skipped and retried next sync.
         Map<String, String> pullKey = new LinkedHashMap<>();
-        for (String imdb : p.addLocal) {
+        boolean pullOk = true;
+        for (String imdb : Stremio.newestFirst(p.addLocal, remoteMeta)) {
             Stremio.LibItem e = remoteMeta.get(imdb);
             String key = ((e != null && "series".equals(e.type)) ? "tv:" : "movie:") + imdb;
             if (imdb.startsWith("tt") && Tmdb.hasKey()) {
@@ -431,6 +429,7 @@ final class Watchlist {
                     key = t.key();
                 } catch (Exception ex) {
                     AppLog.w("watchlist sync: no TMDB details for " + imdb + ": " + ex.getMessage());
+                    pullOk = false;   // a failure, not a miss: the first sync runs again (no marker yet)
                     continue;
                 }
             }
@@ -501,6 +500,8 @@ final class Watchlist {
                         + p.dropLocal.size() + " adopted");
             }
         }
+        // The first sync is done once everything it meant to adopt is listed (or known to have no TMDB entry).
+        if (first && pushedOk && pullOk) writeFirstSyncMarker(marker);
         if (changed) refresh();   // resolves the new keys, drops what's gone, rechecks the apps (off the lock)
     }
 
