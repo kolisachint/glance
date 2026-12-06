@@ -71,7 +71,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           python3 - "$TAG" <<'PYCODE'
-          import importlib, pathlib, sys
+          import importlib.util, pathlib, sys
           spec = importlib.util.spec_from_file_location("release", "trusted/scripts/publish-release.py")
           release = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(release)
