@@ -153,9 +153,6 @@ final class HomeRows {
             }
             c.name = Fx.fit(c.name, fx.cardT, c.w);
             c.line2 = Fx.fit(c.line2, fx.cardM, c.w);
-            String full = cont != null ? cont.get(i).title : titles.get(i).title;
-            c.gradient = Fx.placeholder(full, c.w, c.h);
-            c.phText = Fx.layout(full, fx.cardPh, Math.round(c.w - 40), 2, Layout.Alignment.ALIGN_CENTER, 8);
             row.cards.add(c);
         }
     }
@@ -411,11 +408,13 @@ final class HomeRows {
         if (cd.bmp != null) {
             fx.roundImage(c, cd.bmp, cd.shader, w, h, rad, ia);
         } else {
+            if (cd.gradient == null) cd.gradient = Fx.placeholder(cd.name, w, h);
             fx.fill.setShader(cd.gradient);
             fx.fill.setAlpha(ia);
             fx.rect.set(0, 0, w, h);
             c.drawRoundRect(fx.rect, rad, rad, fx.fill);
             fx.fill.setShader(null);
+            if (cd.phText == null) cd.phText = Fx.layout(cd.name, fx.cardPh, Math.round(w - 40), 2, Layout.Alignment.ALIGN_CENTER, 8);
             cd.phText.getPaint().setColor(Fx.alpha(0xB8FFFFFF, a));   // calm: the title dimmed on the dark tile
             c.save();
             c.translate(20, (h - cd.phText.getHeight()) / 2f);

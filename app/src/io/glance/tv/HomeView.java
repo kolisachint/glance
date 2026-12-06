@@ -302,12 +302,8 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         lockError.setTextAlign(Paint.Align.CENTER);
         sheetTitle = Ui.text(Ui.displaySemibold, 40, 0xFFFFFFFF);
         sheetTitle.setTextAlign(Paint.Align.CENTER);
-        // PackageManager queries and icon extraction run from reload() off the UI thread.
-        refreshRows();
-        if (!rows.has(focusRow)) {
-            focusRow = rows.first();
-            if (focusRow < 0) zone = shelf.isEmpty() ? Z_SHORT : Z_SHELF;
-        }
+        // PackageManager queries and icon extraction run from reload() off the UI thread. Recommendation rows are
+        // loaded after the first frame so parsing cached data and fitting every title can't delay the initial picture.
         locked = Prefs.hasPin() && !Prefs.sessionOwnOpen();
     }
 
@@ -401,7 +397,6 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         handler.postDelayed(tick, 15_000);
         checkNotices();
         if (!again) reload();
-        refreshRows();
         if (sheetOpen) closeSheet();
         sheet.snap(sheet.target);
         retarget(true);
@@ -423,6 +418,8 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         Choreographer.getInstance().removeFrameCallback(this);
         handler.removeCallbacks(tick);
         handler.removeCallbacks(reloadSoon);
+        handler.removeCallbacks(rowWarmup);
+        rowWarmupPosted = false;
         Watchlist.get(getContext().getApplicationContext()).removeListener(dataListener);
         recs.removeDataListener(dataListener);
         recs.setActive(false);
@@ -491,6 +488,11 @@ final class HomeView extends View implements Choreographer.FrameCallback {
     /** The rows' cards from the data layer (the cards are made again; each row keeps its column). */
     private List<ContinueItem> shownContinue;
     private List<Title> shownWatch, shownMovies, shownShows;
+    private boolean rowsLoaded, rowWarmupPosted;
+    private final Runnable rowWarmup = () -> {
+        rowWarmupPosted = false;
+        refreshRows();
+    };
 
     private static boolean sameTitles(List<Title> a, List<Title> b) {
         if (a == b) return true;
@@ -502,6 +504,9 @@ final class HomeView extends View implements Choreographer.FrameCallback {
     }
 
     private void refreshRows() {
+        rowsLoaded = true;
+        rowWarmupPosted = false;
+        handler.removeCallbacks(rowWarmup);
         List<ContinueItem> cont = recs.continueItems();
         List<Title> watch = Watchlist.get(getContext()).titles();
         List<Title> movies = recs.movies(), shows = recs.shows();
@@ -703,6 +708,10 @@ final class HomeView extends View implements Choreographer.FrameCallback {
 
     @Override protected void onDraw(Canvas c) {
         if (w == 0) return;
+        if (!rowsLoaded && !rowWarmupPosted) {
+            rowWarmupPosted = true;
+            handler.postDelayed(rowWarmup, 48);
+        }
         long t0 = System.nanoTime();
         fx.night = night;
         c.save();
