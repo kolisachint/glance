@@ -12,11 +12,11 @@ if [ -z "$SDK" ]; then
 fi
 AJ="$(ls -d "$SDK"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1 || true)"
 [ -f "${AJ:-}" ] || { echo "Android platform not found."; exit 1; }
-[ -f out/gen/io/freemytv/Config.java ] || { echo "Run ./build.sh first (it writes Config.java)."; exit 1; }
+[ -f out/gen/io/glance/tv/Config.java ] || { echo "Run ./build.sh first (it writes Config.java)."; exit 1; }
 JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"; JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 rm -rf out/test && mkdir -p out/test
 # Compiled against android.jar (whose org.json only has stubs); run with the test's own tiny org.json first on the
 # classpath, because the JVM has none. The pure classes used here never touch the rest of Android.
 "$JAVAC" -nowarn -d out/test $(find tools/testshim -name '*.java')
-"$JAVAC" -nowarn -d out/test -cp "$AJ:out/test" -sourcepath app/src:out/gen tools/test/io/freemytv/TestData.java
-"$JAVA" -cp out/test io.freemytv.TestData
+"$JAVAC" -nowarn -d out/test -cp "$AJ:out/test" -sourcepath app/src:out/gen tools/test/io/glance/tv/TestData.java
+"$JAVA" -cp out/test io.glance.tv.TestData

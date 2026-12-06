@@ -29,6 +29,6 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
 fi
 git add app/AndroidManifest.xml
 git commit -m "chore: release $version"
-git tag -a "$tag" -m "Free My TV $version"
+git tag -a "$tag" -m "Glance $version"
 printf '\nCreated local release %s. Nothing was pushed.\n' "$tag"
 printf 'Review, then push with: git push origin HEAD:main %s\n' "$tag"

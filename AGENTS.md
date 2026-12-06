@@ -1,7 +1,7 @@
-# Free My TV: guide for AI assistants
+# Glance: guide for AI assistants
 
 The full guide is [CLAUDE.md](CLAUDE.md): read it first and follow it (it is written for any assistant, not only
-Claude Code). Most people ask in plain words, like "Install Free My TV on my TV at 192.168.1.50. I live in Lisbon.",
+Claude Code). Most people ask in plain words, like "Install Glance on my TV at 192.168.1.50. I live in Lisbon.",
 and don't know what a terminal is: explain each step simply, and ask before anything that changes their TV or computer.
 
 ## Mockups: keep them, test them first
@@ -39,7 +39,7 @@ The owner tests every home-screen change on a mockup **before** it goes to a TV.
 - Size row counts and image sizes to the measured TV RAM (see CLAUDE.md/ADB `dumpsys meminfo`); no Rust rewrite.
 - Owner's TV (192.168.1.4, measured 2026-10-24): Sony BRAVIA VH2, Android 12, MediaTek mt5895, 4x1.8 GHz,
   32-bit userspace (armeabi-v7a), Mali-G52, 2.85 GB RAM (~80 MB truly free, zram full), heapgrowthlimit 192m,
-  UI 1920x1080 on a 4K panel. Free My TV used 47 MB PSS total (`:home` 37 MB); YouTube 312 MB, Netflix 124 MB.
+  UI 1920x1080 on a 4K panel. Glance used 47 MB PSS total (`:home` 37 MB); YouTube 312 MB, Netflix 124 MB.
   `:home` frames: 26% janky, p95 200 ms, so the bottleneck is drawing time, not RAM. Installed: Netflix, YouTube,
   Prime Video, Apple TV, Hotstar, Stremio (`com.stremio.one`).
   Now at 192.168.1.7. Latest (2026-10-28): 0.4% janky, p50 8 ms, p99 11 ms; `:home` 71 MB PSS after scrolling.

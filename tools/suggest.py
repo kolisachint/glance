@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts your Watchlist on the TV for Free My TV's home screen (the Watchlist row, after Continue).
+"""Puts your Watchlist on the TV for Glance's home screen (the Watchlist row, after Continue).
 
 The list lives in a JSON file you keep (never in git). It holds items[] (what shows, in order) and removed[]
 (what stays out). Re-pushing the same list never brings back a hold-OK removal; an id back in items[]
@@ -25,7 +25,7 @@ import subprocess
 import sys
 import urllib.parse
 
-INBOX = '/sdcard/Android/data/io.freemytv/files/watchlist'
+INBOX = '/sdcard/Android/data/io.glance.tv/files/watchlist'
 NAME = 'watchlist.json'
 DEFAULT_TV = '192.168.1.9'   # tools/tv.sh default
 SERIAL = []   # -s <ip>:5555 once connected, so a phone or another TV on adb doesn't get in the way
@@ -91,12 +91,12 @@ def connect(ip):
 
 
 def check_tv():
-    listed = adb('shell', 'pm', 'list', 'packages', 'io.freemytv')
+    listed = adb('shell', 'pm', 'list', 'packages', 'io.glance.tv')
     if listed.returncode != 0:
         print('No TV connected: give its IP address first (adb devices lists the connected ones).')
         return False
-    if 'package:io.freemytv' not in listed.stdout.split():
-        print('Free My TV is not installed on this TV.')
+    if 'package:io.glance.tv' not in listed.stdout.split():
+        print('Glance is not installed on this TV.')
         return False
     return True
 
@@ -112,11 +112,11 @@ def push(path):
     # Android 11 (Fire OS 8 too) keeps adb out of other apps' Android/data folders: then through the app itself.
     direct = adb('shell', 'mkdir', '-p', INBOX).returncode == 0
     if not direct:
-        # exec-in brings back nothing the TV prints: check once that its Free My TV has the way in.
-        probe = adb('shell', 'content', 'query', '--uri', 'content://io.freemytv.watchlist/status')
+        # exec-in brings back nothing the TV prints: check once that its Glance has the way in.
+        probe = adb('shell', 'content', 'query', '--uri', 'content://io.glance.tv.watchlist/status')
         if 'Could not find provider' in probe.stdout + probe.stderr:
-            print('This TV keeps adb out of the app\'s folder, and the Free My TV on it is too old for the other way '
-                  'in: install the new FreeMyTV.apk (see Install), then push again.')
+            print('This TV keeps adb out of the app\'s folder, and the Glance on it is too old for the other way '
+                  'in: install the new Glance.apk (see Install), then push again.')
             return 1
     body = json.dumps(data, ensure_ascii=False).encode('utf-8')
     if direct:
@@ -126,7 +126,7 @@ def push(path):
         r = adb('push', tmp, '%s/%s' % (INBOX, NAME))
         os.remove(tmp)
     else:
-        uri = f'content://io.freemytv.watchlist/{urllib.parse.quote(NAME)}?size={len(body)}'
+        uri = f'content://io.glance.tv.watchlist/{urllib.parse.quote(NAME)}?size={len(body)}'
         r = subprocess.run(['adb', *SERIAL, 'exec-in', 'content', 'write', '--uri', uri], input=body,
                            capture_output=True)
     if r.returncode != 0:
@@ -141,9 +141,9 @@ def push(path):
 def status():
     if not check_tv():
         return 1
-    r = adb('shell', 'content', 'query', '--uri', 'content://io.freemytv.watchlist/status')
+    r = adb('shell', 'content', 'query', '--uri', 'content://io.glance.tv.watchlist/status')
     if 'Could not find provider' in r.stdout + r.stderr:
-        print('The Free My TV on this TV has no Watchlist yet: install the new FreeMyTV.apk (see Install).')
+        print('The Glance on this TV has no Watchlist yet: install the new Glance.apk (see Install).')
         return 1
     listed, removed = [], []
     for line in (r.stdout or '').splitlines():

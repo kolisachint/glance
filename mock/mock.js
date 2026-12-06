@@ -1,5 +1,5 @@
 /*
- * Free My TV: home mock logic on the reference design (free-my-tv-home.html). Plain ES5, no frameworks.
+ * Glance: home mock logic on the reference design (glance-home.html). Plain ES5, no frameworks.
  * Keys: arrows, Enter (hold 500 ms on Watchlist removes), Backspace/Esc back, N night, R low-RAM, S search,
  * W wifi, M mic, O overview, D debug, H hint. URL flags: ?night ?lowram ?drawer ?offline ?overview ?search ?debug
  * ?nowatchlist ?nocontinue ?details=movie:2|show:3|cont:0|watch:0 ?focus=movie:5|show:3|cont:0|watch:2|apps:2|short:2

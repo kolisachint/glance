@@ -10,11 +10,11 @@ Tested on the owner's Sony BRAVIA 4K VH2 (KD-65X85J), Android 12, region IN, at 
 | Voice | The search mic listens **in our process** (`SpeechRecognizer`, the TV's default service = Google's katniss). No Google screen, no "duck", words show live in the field. Google's recognizer screen is only the fallback (no mic permission, or the service refuses us). | `Voice.java` (new), `HomeView` voice, `SearchScreen` |
 | Voice | Of up to 5 alternatives, the one that best matches a title/app we already know wins (`HomeView.bestHeard`). | `HomeView.java` |
 | Voice | Listening UI: field says "Listening…" then the words in dim ink; chip says "Stop" with a pulsing ring (shape + motion, not color); line under the field: "Speak now. Back to stop." / "Didn't catch that…" / "Voice search needs the internet." | `SearchScreen.java`, `Fx.pulse` |
-| Permission | `RECORD_AUDIO` declared; the switch runs `pm grant io.freemytv android.permission.RECORD_AUDIO` after `set-home-activity`. | `AndroidManifest.xml`, `HomeMode.java` |
+| Permission | `RECORD_AUDIO` declared; the switch runs `pm grant io.glance.tv android.permission.RECORD_AUDIO` after `set-home-activity`. | `AndroidManifest.xml`, `HomeMode.java` |
 | Picks | `local_languages=hi,mr` (config.properties): every third slot of Movies and Shows is a recent title in those languages on the TV's apps in `tmdb_region`. | `Catalog.java`, `build.sh`, `config.example.properties` |
 | Mock | One-row listening state with live words, `?micerr` flag, first phrase "reacher". | `mock/search.js`, `mock/mock.css`, `mock/README.md` |
 
-## Benchmarks (Sony VH2, `io.freemytv:home`)
+## Benchmarks (Sony VH2, `io.glance.tv:home`)
 
 | What | 2026-10-24 | 2026-10-27 | 2026-10-28 |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Tested on the owner's Sony BRAVIA 4K VH2 (KD-65X85J), Android 12, region IN, at 
 | Speech end → text | 3.5 s, and then the screen **never returned** it (8 s, then Home) | words arrive live; final at end of speech |
 | No speech | screen hung | "Didn't catch that" after ~9 s (service's own timeout) |
 
-Logs to read: `adb logcat -s FreeMyTV` lines starting `voice:` (mic open, results latency, first results after
+Logs to read: `adb logcat -s Glance` lines starting `voice:` (mic open, results latency, first results after
 the words) and `rows:`.
 
 ## Can and can't (learned on this TV)
@@ -47,7 +47,7 @@ the words) and `rows:`.
   (`BUTTON_PRESSED_WITH_ATV_REMOTE_SERVICE`). `KEYCODE_SEARCH/ASSIST` handling in `HomeView` never fires on this remote.
 - **Get the Assistant's title results into our app.** Tested by turning launcherx back on for two minutes: the
   Assistant opens `https://tv.google.com/...` with `pkg=com.google.android.apps.tv.launcherx` set (explicit package,
-  `LauncherDeepLink` / `EntityActivity`), so no intent filter of ours can take it. With launcherx off (Free My TV
+  `LauncherDeepLink` / `EntityActivity`), so no intent filter of ours can take it. With launcherx off (Glance
   mode) it fails: `provider.OPEN ... UNKNOWN_ERROR`, "can't help with that". Only its plain text search
   (`ui.SHOW_MEDIA_BROWSE` → katniss `SearchResultActivity`) works without launcherx.
 - **Trust the Assistant's hearing** of English titles with the en-IN locale: "Reacher" came back as "Richa",
@@ -63,7 +63,7 @@ the words) and `rows:`.
 - **Don't** set `EXTRA_CALLING_PACKAGE` to another app's package: it changed nothing on this TV.
 - **Don't** pursue becoming the voice-interaction (assistant) app: the remote's audio route belongs to Google, and it
   could break voice in every app.
-- **Do** copy the real `freemytv.keystore` into a fresh worktree before building, or the APK won't install over the
+- **Do** copy the real `glance.keystore` into a fresh worktree before building, or the APK won't install over the
   TV's (a new key is generated; `*.keystore` is gitignored).
 - **Do** check `tv_top` before sending keys: a key sent while another app (Stremio) is on top tests the wrong thing.
 - **Do** expect TMDB connection resets from the Mac (`Errno 54`): retry with pauses.
@@ -77,7 +77,7 @@ the words) and `rows:`.
   TV: not measured.
 - Other brands' remotes: TCL/Xiaomi remotes may send `KEYCODE_SEARCH`/`ASSIST` as real keys; then `HomeView`'s
   handler starts our in-app listening. Untested.
-- A TV already in Free My TV mode gets the mic permission only after the next switch (or a manual `pm grant`).
+- A TV already in Glance mode gets the mic permission only after the next switch (or a manual `pm grant`).
 
 ## Open items
 

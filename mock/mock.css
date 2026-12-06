@@ -1,4 +1,4 @@
-/* Free My TV: home mock. Base = reference design (free-my-tv-home.html) kept as-is; mock additions follow it. */
+/* Glance: home mock. Base = reference design (glance-home.html) kept as-is; mock additions follow it. */
   :root{
     --bg:#07090c; --ink:#f4f6f8; --ink-2:rgba(244,246,248,.72); --ink-3:rgba(244,246,248,.48);
     --glass:rgba(255,255,255,.08); --glass-2:rgba(255,255,255,.14); --line:rgba(255,255,255,.14);
@@ -118,8 +118,8 @@
   .s-res .card{flex:none}
 
 /* ======================================================================
- * Free My TV mock additions. Everything above this line is the reference
- * (free-my-tv-home.html) as-is; below: rows stack, images, sheet, drawer,
+ * Glance mock additions. Everything above this line is the reference
+ * (glance-home.html) as-is; below: rows stack, images, sheet, drawer,
  * search engine (search.js), toast, hint, debug, overview, night, low-RAM.
  * ====================================================================== */
 @font-face { font-family: 'Inter'; src: url('../app/assets/fonts/InterVariable.ttf') format('truetype'); font-weight: 100 900; }

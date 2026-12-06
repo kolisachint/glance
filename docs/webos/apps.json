@@ -9,21 +9,21 @@
   },
   "packages": [
     {
-      "id": "io.freemytv",
-      "title": "Free My TV",
-      "iconUri": "https://freemytv.io/assets/icon-512.png",
+      "id": "io.glance.tv",
+      "title": "Glance",
+      "iconUri": "https://glance.io/assets/icon-512.png",
       "shortDescription": "A fast, ad-free home screen: your apps on a glass shelf, the weather and prices, day and night.",
       "pool": "main",
       "manifest": {
-        "id": "io.freemytv",
+        "id": "io.glance.tv",
         "version": "1.1.0",
         "type": "web",
-        "title": "Free My TV",
+        "title": "Glance",
         "appDescription": "A fast, ad-free home screen: your apps on a glass shelf, the weather and prices, day and night.",
-        "iconUri": "https://freemytv.io/assets/icon-512.png",
-        "sourceUrl": "https://github.com/simbasjungles/free-my-tv",
+        "iconUri": "https://glance.io/assets/icon-512.png",
+        "sourceUrl": "https://github.com/simbasjungles/glance",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/simbasjungles/free-my-tv/releases/download/v1.1.0/FreeMyTV-webos.ipk",
+        "ipkUrl": "https://github.com/simbasjungles/glance/releases/download/v1.1.0/Glance-webos.ipk",
         "ipkHash": {
           "sha256": "de4d90db8d0e6c5b2a45195a10d0fe67a6660ec5c505dad22d6294ca27b3212c"
         },

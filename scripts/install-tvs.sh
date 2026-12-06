@@ -22,7 +22,7 @@ done
 command -v adb >/dev/null || { echo 'install: adb not found on PATH' >&2; exit 2; }
 if [[ -z "$APK" ]]; then
   (cd "$ROOT" && ./build.sh) || exit $?
-  APK="$ROOT/FreeMyTV.apk"
+  APK="$ROOT/Glance.apk"
 elif [[ "$APK" != /* ]]; then
   APK="$PWD/$APK"
 fi

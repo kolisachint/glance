@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes docs/webos/apps.json, the repository the webOS Homebrew Channel reads (https://freemytv.io/webos/apps.json).
+"""Writes docs/webos/apps.json, the repository the webOS Homebrew Channel reads (https://glance.io/webos/apps.json).
 
-    python3 tools/homebrew_repo.py FreeMyTV-webos.ipk
+    python3 tools/homebrew_repo.py Glance-webos.ipk
 
 Run it at release time, on the exact .ipk uploaded to the GitHub release (built with `webos/build.py --generic`), and
 commit the JSON with the release: the Channel downloads `ipkUrl`, checks this SHA-256 and size, and installs it with
@@ -15,8 +15,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'webos', 'apps.json')
-ICON = 'https://freemytv.io/assets/icon-512.png'
-SOURCE = 'https://github.com/simbasjungles/free-my-tv'
+ICON = 'https://glance.io/assets/icon-512.png'
+SOURCE = 'https://github.com/simbasjungles/glance'
 
 
 def write(sha256, size):
@@ -32,7 +32,7 @@ def write(sha256, size):
         'iconUri': ICON,
         'sourceUrl': SOURCE,
         'rootRequired': False,
-        'ipkUrl': f'{SOURCE}/releases/download/v{version}/FreeMyTV-webos.ipk',
+        'ipkUrl': f'{SOURCE}/releases/download/v{version}/Glance-webos.ipk',
         'ipkHash': {'sha256': sha256},
         'ipkSize': size,
     }

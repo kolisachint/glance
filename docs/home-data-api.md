@@ -1,6 +1,6 @@
 # Home data API (Android)
 
-For whoever draws the home screen. Everything here is in `app/src/io/freemytv/`, package-private, plain Java.
+For whoever draws the home screen. Everything here is in `app/src/io/glance/`, package-private, plain Java.
 No UI code. Never call the network or disk from the main thread: every call below either is cheap (reads memory)
 or runs in the background and answers on the main thread.
 
@@ -121,7 +121,7 @@ wifi.start(state -> …);   // now, then on every change (main thread); wifi.sto
 Wifi.State s = wifi.state();  // connected, wifi (vs Ethernet), label, level 0..4
 ```
 
-`label` is the SSID when `ACCESS_FINE_LOCATION` is granted (`adb shell pm grant io.freemytv android.permission.ACCESS_FINE_LOCATION`;
+`label` is the SSID when `ACCESS_FINE_LOCATION` is granted (`adb shell pm grant io.glance.tv android.permission.ACCESS_FINE_LOCATION`;
 Android 10+ hides the name otherwise), else "Wi-Fi" / "Ethernet"; "No internet" when not connected.
 
 ## Night mode (the weather is gone)

@@ -18,7 +18,7 @@ SPEC.loader.exec_module(release)
 
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.freemytv"
+    package="io.glance.tv"
     android:versionCode="2"
     android:versionName="1.2.3">
 </manifest>
@@ -88,7 +88,7 @@ class PublicationTests(unittest.TestCase):
     def test_apk_publishes_only_after_upload_inventory_and_rehash(self):
         self.publish()
         self.assertTrue(self.public)
-        self.assertEqual(self.remote, {"FreeMyTV.apk": (self.dist / "FreeMyTV.apk").stat().st_size,
+        self.assertEqual(self.remote, {"Glance.apk": (self.dist / "Glance.apk").stat().st_size,
                                        "SHA256SUMS": (self.dist / "SHA256SUMS").stat().st_size})
         self.assertEqual([a[1] for a in self.calls], ["view", "upload", "view", "download", "list", "edit"])
         self.assertIn("--verify-tag", self.calls[-1])
@@ -110,10 +110,10 @@ class PublicationTests(unittest.TestCase):
         self.assertIn("--latest", self.calls[-1])
 
     def test_tampered_bytes_keep_draft_private(self):
-        apk = (self.dist / "FreeMyTV.apk").read_bytes()
+        apk = (self.dist / "Glance.apk").read_bytes()
         tampered = bytearray(apk)
         tampered[0] ^= 1
-        self.downloads = {"FreeMyTV.apk": bytes(tampered)}
+        self.downloads = {"Glance.apk": bytes(tampered)}
         with self.assertRaises(ValueError):
             self.publish()
         self.assert_unpublished()
@@ -126,25 +126,25 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_missing_apk_download_never_contacts_github(self):
-        (self.dist / "FreeMyTV.apk").unlink()
+        (self.dist / "Glance.apk").unlink()
         with self.assertRaises(ValueError):
             self.publish()
         self.assertEqual(self.calls, [])
 
     def test_empty_download_never_contacts_github(self):
-        (self.dist / "FreeMyTV.apk").write_bytes(b"")
+        (self.dist / "Glance.apk").write_bytes(b"")
         with self.assertRaises(ValueError):
             self.publish()
         self.assertEqual(self.calls, [])
 
     def test_unexpected_file_rejected(self):
-        (self.dist / "FreeMyTV-webos.ipk").write_text("wrong platform")
+        (self.dist / "Glance-webos.ipk").write_text("wrong platform")
         with self.assertRaises(ValueError):
             self.publish()
         self.assertEqual(self.calls, [])
 
     def test_symlink_rejected(self):
-        path = self.dist / "FreeMyTV.apk"
+        path = self.dist / "Glance.apk"
         path.unlink()
         path.symlink_to(self.root / "app/AndroidManifest.xml")
         with self.assertRaises(ValueError):
@@ -165,7 +165,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_incomplete_or_changed_remote_inventory_keeps_draft_private(self):
         for change in [lambda a: {},
-                       lambda a: {**a, "FreeMyTV.apk": 0},
+                       lambda a: {**a, "Glance.apk": 0},
                        lambda a: {**a, "obsolete.wgt": 123}]:
             with self.subTest(change=change):
                 self.calls = []
@@ -175,10 +175,10 @@ class PublicationTests(unittest.TestCase):
                 self.assert_unpublished()
 
     def test_partial_upload_can_be_retried(self):
-        self.remote = {"FreeMyTV.apk": 1}
+        self.remote = {"Glance.apk": 1}
         self.publish()
         self.assertTrue(self.public)
-        self.assertGreater(self.remote["FreeMyTV.apk"], 1)
+        self.assertGreater(self.remote["Glance.apk"], 1)
 
     def test_malformed_tag_and_version_mismatch_rejected(self):
         for tag in ["main", "v1.2.3; echo unsafe", "v1.2.4", "1.2.3"]:

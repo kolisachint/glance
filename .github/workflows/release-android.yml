@@ -118,10 +118,10 @@ jobs:
           chmod 600 "$RUNNER_TEMP/release.keystore"
       - name: Build and test the release APK
         env:
-          FREEMYTVO_KEYSTORE: ${{ runner.temp }}/release.keystore
-          FREEMYTVO_KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          FREEMYTVO_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          FREEMYTVO_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GLANCE_KEYSTORE: ${{ runner.temp }}/release.keystore
+          GLANCE_KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GLANCE_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GLANCE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: tools/check.sh android
       # Passwords lived in this file's environment: remove the keystore even
       # when the build fails so a later step can never pick it up.
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: FreeMyTV.apk
+          path: Glance.apk
           retention-days: 7
           overwrite: true
           if-no-files-found: error

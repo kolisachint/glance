@@ -21,7 +21,7 @@ REPO_DIR = "repo-under-test"
 GIT = shutil.which("git")
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.freemytv"
+    package="io.glance.tv"
     android:versionCode="2"
     android:versionName="0.1.0">
 </manifest>

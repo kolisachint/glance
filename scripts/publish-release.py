@@ -25,7 +25,7 @@ def expected_assets(root: Path, tag: str) -> list[str]:
         raise ValueError("tag and app/AndroidManifest.xml versions differ")
     # APK only. The LG .ipk and Samsung .wgt ship through their own stores
     # and channels, never through this GitHub release.
-    names = ["FreeMyTV.apk"]
+    names = ["Glance.apk"]
     return sorted(names)
 
 

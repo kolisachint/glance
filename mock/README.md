@@ -2,7 +2,7 @@
 
 Static design mock of the redesigned TV home. 1920x1080 stage, scaled to the window. No real TV integration.
 
-**Base look = the reference design** `free-my-tv-home.html` (dark Android-TV home): its tokens (`:root` vars), header
+**Base look = the reference design** `glance-home.html` (dark Android-TV home): its tokens (`:root` vars), header
 (Search pill + clock), hero (eyebrow, 112 px h1, IMDb/genre chips, meta line, Play/app pills + round "+"), rows
 (`.row-head` + `.track` of 352x198 `.card`s, white focus ring, 1.08 scale), search overlay (blur) are copied as-is at the
 top of `mock.css`. Only change: `#stage` is `left:0;top:0;transform-origin:0 0` and `fit()` translates + scales (the

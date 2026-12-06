@@ -28,7 +28,7 @@ Tested on the owner's Sony Bravia (Android 12, region IN). Everything below is o
 | YouTube | `com.google.android.youtube.tv` | `https://www.youtube.com/watch?v=<id>` plays; `vnd.youtube:` only opens the home. |
 | Stremio | `com.stremio.one` | used last, when no installed app has the title |
 
-## Measured (Sony, `io.freemytv:home`)
+## Measured (Sony, `io.glance.tv:home`)
 
 - Frames: 1 janky of 1,722 (was 26% janky); p50 22 ms, p99 25 ms (about 45 fps, not 60).
 - Memory: 44 MB PSS at rest, 72 MB peak while scrolling; textures about 10 MB.
@@ -40,7 +40,7 @@ Tested on the owner's Sony Bravia (Android 12, region IN). Everything below is o
 1. Search with a year: "Special Ops 2020" finds nothing. Strip a trailing year and use it as a filter.
 2. Real remote mic and the "Didn't catch that" hint: not tested by voice (only by ADB intents).
 3. Netflix: the title is not proved (DRM, no metadata in the media session).
-4. Search requests reach Free My TV while in *Original* mode: low risk, could forward to the stock search instead.
+4. Search requests reach Glance while in *Original* mode: low risk, could forward to the stock search instead.
 5. Code review leftovers: `jw:` cache keys in the `recs` prefs are never pruned; prefetch shares the 2-thread
    `Work.io` pool with Watch.
 6. Translations: `translate.py --check` fails on 54 keys in every language, the same as before this session.

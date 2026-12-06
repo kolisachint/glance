@@ -1,5 +1,5 @@
 /*
- * Free My TV home mock: SEARCH. Loaded after mock.js; uses its globals (S, E, pic, ring, sym, toast, openDetails...).
+ * Glance home mock: SEARCH. Loaded after mock.js; uses its globals (S, E, pic, ring, sym, toast, openDetails...).
  * Keys inside search: arrows move, Enter presses, Esc / right-click = Back, Backspace deletes (Back when empty),
  * any letter / digit / space types (so S, M, N... type letters here). The mic chip + Enter simulates voice.
  * Down from the keyboard's bottom row (or Right from its last key) lands on the first result.

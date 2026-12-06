@@ -1,10 +1,10 @@
 {
-  "id": "io.freemytv",
+  "id": "io.glance.tv",
   "version": "1.1.0",
-  "vendor": "Free My TV",
+  "vendor": "Glance",
   "type": "web",
   "main": "index.html",
-  "title": "Free My TV",
+  "title": "Glance",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "iconColor": "#FF7A9E",

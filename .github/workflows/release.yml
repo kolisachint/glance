@@ -52,5 +52,5 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.keystore"
       - uses: softprops/action-gh-release@v2
         with:
-          files: FreeMyTV.apk
+          files: Glance.apk
           generate_release_notes: true
