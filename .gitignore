@@ -1,6 +1,13 @@
 # Your settings and signing key stay on your machine
 config.properties
+local.properties
+.local-signing.env
 *.keystore
+*.jks
+*.p12
+*.key
+.env
+.env.*
 *.idsig
 
 # Build output

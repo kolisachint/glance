@@ -120,18 +120,43 @@ if command -v zip >/dev/null; then (cd out && zip -qj base.apk classes.dex)
 else "${JAVA_HOME:+$JAVA_HOME/bin/}jar" -u -M -f out/base.apk -C out classes.dex; fi # Git Bash has no zip
 "$BT/zipalign" -f -p 4 out/base.apk out/aligned.apk
 
-# --- Sign with your own key (created once; updates need the same key, so keep freemytv.keystore).
-# Release CI points FREEMYTVO_KEYSTORE at the release keystore instead (see docs/releasing.md);
-# a named keystore must already exist, never silently mint another one.
-KS_FILE="${FREEMYTVO_KEYSTORE:-freemytv.keystore}"
-KS_ALIAS="${FREEMYTVO_KS_ALIAS:-freemytv}"
-KS_PASS="${FREEMYTVO_KS_PASS:-freemytv}"
-KEY_PASS="${FREEMYTVO_KEY_PASS:-freemytv}"
-if [ -n "${FREEMYTVO_KEYSTORE:-}" ]; then
-  [ -f "$KS_FILE" ] || { echo "Keystore $KS_FILE (FREEMYTVO_KEYSTORE) not found; refusing to sign with another key." >&2; exit 1; }
-elif [ ! -f "$KS_FILE" ]; then
-  "$KEYTOOL" -genkeypair -keystore "$KS_FILE" -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 20000 \
-    -storepass "$KS_PASS" -keypass "$KEY_PASS" -dname "CN=Free My TV" >/dev/null 2>&1
+# --- Sign with your own key (created once; updates need the same key, so keep it safe).
+# FREEMYTVO_* names remain supported for existing local workflows; ANDROID_* are used by release CI.
+KS_FILE="${ANDROID_KEYSTORE_FILE:-${FREEMYTVO_KEYSTORE:-freemytv.keystore}}"
+KS_ALIAS="${ANDROID_KEY_ALIAS:-${FREEMYTVO_KS_ALIAS:-freemytv}}"
+KS_PASS="${ANDROID_KEYSTORE_PASSWORD:-${FREEMYTVO_KS_PASS:-}}"
+KEY_PASS="${ANDROID_KEY_PASSWORD:-${FREEMYTVO_KEY_PASS:-}}"
+if [ -n "${ANDROID_KEYSTORE_FILE:-${FREEMYTVO_KEYSTORE:-}}" ]; then
+  [ -f "$KS_FILE" ] || { echo "Keystore $KS_FILE not found; refusing to sign with another key." >&2; exit 1; }
+  [ -n "$KS_PASS" ] && [ -n "$KEY_PASS" ] || { echo "Provide ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD." >&2; exit 1; }
+else
+  LOCAL_SIGNING=.local-signing.env
+  if [ -z "$KS_PASS" ] || [ -z "$KEY_PASS" ]; then
+    if [ -f "$LOCAL_SIGNING" ]; then
+      # This file is generated locally and gitignored; values contain only random hex.
+      while IFS='=' read -r name value; do
+        case "$name" in
+          LOCAL_KS_PASS) KS_PASS="${KS_PASS:-$value}" ;;
+          LOCAL_KEY_PASS) KEY_PASS="${KEY_PASS:-$value}" ;;
+        esac
+      done < "$LOCAL_SIGNING"
+    elif [ -f "$KS_FILE" ]; then
+      if [ ! -t 0 ]; then
+        echo "Local keystore exists but its password file is missing; set ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD." >&2
+        exit 1
+      fi
+      [ -n "$KS_PASS" ] || { read -r -s -p 'Keystore password: ' KS_PASS; echo; }
+      [ -n "$KEY_PASS" ] || { read -r -s -p 'Key password: ' KEY_PASS; echo; }
+    else
+      read -r KS_PASS < <(python3 -c 'import secrets; print(secrets.token_hex(32))')
+      KEY_PASS=$KS_PASS # PKCS12 uses the store password for its private key too.
+      (umask 077; printf 'LOCAL_KS_PASS=%q\nLOCAL_KEY_PASS=%q\n' "$KS_PASS" "$KEY_PASS" > "$LOCAL_SIGNING")
+    fi
+  fi
+  if [ ! -f "$KS_FILE" ]; then
+    "$KEYTOOL" -genkeypair -keystore "$KS_FILE" -alias "$KS_ALIAS" -keyalg RSA -keysize 2048 -validity 20000 \
+      -storepass "$KS_PASS" -keypass "$KEY_PASS" -dname "CN=Free My TV" >/dev/null 2>&1
+  fi
 fi
 chmod 600 "$KS_FILE"
 # Passwords must not appear on a command line (visible via ps): hand
