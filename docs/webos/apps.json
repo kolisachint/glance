@@ -21,9 +21,9 @@
         "title": "Glance",
         "appDescription": "A fast, ad-free home screen: your apps on a glass shelf, the weather and prices, day and night.",
         "iconUri": "https://glance.io/assets/icon-512.png",
-        "sourceUrl": "https://github.com/simbasjungles/glance",
+        "sourceUrl": "https://github.com/kolisachint/glance",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/simbasjungles/glance/releases/download/v1.1.0/Glance-webos.ipk",
+        "ipkUrl": "https://github.com/kolisachint/glance/releases/download/v1.1.0/Glance-webos.ipk",
         "ipkHash": {
           "sha256": "de4d90db8d0e6c5b2a45195a10d0fe67a6660ec5c505dad22d6294ca27b3212c"
         },

@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TITLE="Glance"
-REPO="${GLANCE_REPO:-simbasjungles/glance}"
+REPO="${GLANCE_REPO:-kolisachint/glance}"
 managed=(app/AndroidManifest.xml)
 die() { echo "release: $*" >&2; exit 1; }
 ver=${1:?usage: scripts/release.sh X.Y.Z [notes-file]}

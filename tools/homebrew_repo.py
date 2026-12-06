@@ -16,7 +16,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'webos', 'apps.json')
 ICON = 'https://glance.io/assets/icon-512.png'
-SOURCE = 'https://github.com/simbasjungles/glance'
+SOURCE = 'https://github.com/kolisachint/glance'
 
 
 def write(sha256, size):

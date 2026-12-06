@@ -17,7 +17,7 @@ Create the base64 value locally without line wraps: `base64 -i release.keystore 
 
 ## Make and publish a release
 
-The label gate handles ordinary releases. For the first release, or a manual release, start on a clean checkout of `main` synchronized with `origin/main`, with GitHub CLI authenticated for the repository, and run `scripts/release.sh X.Y.Z`. It updates `versionCode` and `versionName`, runs `tools/check.sh android`, commits the bump, creates an annotated `vX.Y.Z` tag and a draft release, atomically pushes `main` and the tag, then dispatches `release-android.yml`. The draft stays private unless the workflow's build and download verification pass. Set `GLANCE_REPO` to override the default `simbasjungles/glance` repository.
+The label gate handles ordinary releases. For the first release, or a manual release, start on a clean checkout of `main` synchronized with `origin/main`, with GitHub CLI authenticated for the repository, and run `scripts/release.sh X.Y.Z`. It updates `versionCode` and `versionName`, runs `tools/check.sh android`, commits the bump, creates an annotated `vX.Y.Z` tag and a draft release, atomically pushes `main` and the tag, then dispatches `release-android.yml`. The draft stays private unless the workflow's build and download verification pass. Set `GLANCE_REPO` to override the default `kolisachint/glance` repository.
 
 For a local rehearsal on any clean branch, run `DRY_RUN=1 scripts/release.sh X.Y.Z`; it runs the Android checks without contacting GitHub and restores the manifest even when a check fails. If preparation is interrupted after tagging, run `RESUME=1 scripts/release.sh X.Y.Z` to continue without bumping twice. An optional notes-file argument replaces generated notes.
 
