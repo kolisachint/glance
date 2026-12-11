@@ -1376,7 +1376,8 @@ final class HomeView extends View implements Choreographer.FrameCallback {
             if (warmAt >= n * 4 || tileRects.length != n) return;
             HomeApps.Item it = shelf.get(warmAt / 4);
             int v = warmAt % 4;     // focused and resting, each for the light and the dark logo
-            if (v < 2 || it.logoDark != null) crispLogo(it, v >= 2, (v & 1) == 1);
+            // No logo (a custom app without one): nothing to warm.
+            if ((v >= 2 ? it.logoDark : it.logo) != null) crispLogo(it, v >= 2, (v & 1) == 1);
             warmAt++;
             handler.postDelayed(this, 40);
         }
@@ -1628,6 +1629,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
 
     private Bitmap crispLogo(HomeApps.Item it, boolean dark, boolean rest) {
         Bitmap src = dark ? it.logoDark : it.logo;
+        if (src == null) return null;   // no logo: drawLogo draws nothing
         if (tileRects.length == 0) return src;
         String key = it.key + "@" + System.identityHashCode(src) + "@" + Math.round(tileRects[0].width()) + (rest ? "@rest" : "");
         Bitmap cached = crispLogos.get(key);
