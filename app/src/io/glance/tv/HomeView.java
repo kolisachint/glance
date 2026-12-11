@@ -76,6 +76,21 @@ final class HomeView extends View implements Choreographer.FrameCallback {
     /** The Shortcuts row starts where the shelf (label + platter) ends, or it overlaps the app tiles. */
     private static final float SHORT_BLOCK = HomeRows.SHELF_BLOCK;
     private static final ExecutorService LOADER = Executors.newSingleThreadExecutor();
+
+    /**
+     * A job for LOADER. Its exception would reach the Watchdog's handler as a home crash (3 in 5 min send the TV back to
+     * the stock home), so it is logged and dropped here.
+     */
+    private static void background(Runnable job) {
+        LOADER.execute(() -> {
+            try {
+                job.run();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("background job failed: " + e);
+            }
+        });
+    }
+
     private static final long BURST_MS = 1500, APPS_MAX_AGE_MS = 15 * 60_000;
 
     private final Activity activity;
@@ -1374,10 +1389,14 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         @Override public void run() {
             int n = shelf.size();
             if (warmAt >= n * 4 || tileRects.length != n) return;
-            HomeApps.Item it = shelf.get(warmAt / 4);
-            int v = warmAt % 4;     // focused and resting, each for the light and the dark logo
-            // No logo (a custom app without one): nothing to warm.
-            if ((v >= 2 ? it.logoDark : it.logo) != null) crispLogo(it, v >= 2, (v & 1) == 1);
+            try {
+                HomeApps.Item it = shelf.get(warmAt / 4);
+                int v = warmAt % 4;     // focused and resting, each for the light and the dark logo
+                // No logo (a custom app without one): nothing to warm.
+                if ((v >= 2 ? it.logoDark : it.logo) != null) crispLogo(it, v >= 2, (v & 1) == 1);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("warm logo: " + e);   // this one is left cold; the rest still warm
+            }
             warmAt++;
             handler.postDelayed(this, 40);
         }
@@ -1782,7 +1801,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
             appsGeneration = Ui.generation;
             appsAt = up;
         }
-        LOADER.execute(() -> {
+        background(() -> {
             final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
             final List<HomeApps.Item> d = drawerList(c);
             final List<HomeApps.Item> o = apps ? HomeApps.others(c) : null;
@@ -2484,7 +2503,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
 
     private void checkNotices() {
         final Context c = getContext().getApplicationContext();
-        LOADER.execute(() -> {
+        background(() -> {
             JSONArray list = HomeMode.state(c).optJSONArray("notices");
             if (list == null) return;
             long seen = ui.getLong("seenNotice", 0), newest = seen;
@@ -2566,7 +2585,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         final HomeApps.Item it = others.get(gridIndex);
         final Context c = getContext().getApplicationContext();
         click.open();
-        LOADER.execute(() -> {
+        background(() -> {
             // On the shelf means shown there: installed and within the limit, as in Settings > Shelf.
             List<String> list = new ArrayList<>(HomeApps.shelfPackages(c));
             PackageManager pm = c.getPackageManager();
@@ -2766,7 +2785,7 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         final List<String> order = new ArrayList<>();
         for (HomeApps.Item it : shelf) order.add(it.pkg);
         final Context c = getContext().getApplicationContext();
-        LOADER.execute(() -> {
+        background(() -> {
             // The saved list may hold more than the shelf shows (apps not installed, past the limit): the shown ones
             // take their new order in the same slots, the others stay where they were.
             List<String> all = HomeApps.shelfPackages(c), out = new ArrayList<>(all);

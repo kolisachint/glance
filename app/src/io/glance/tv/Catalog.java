@@ -480,6 +480,8 @@ final class Catalog {
                 movies = recheck(movies);
                 shows = recheck(shows);
                 notifyRows();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("catalog recheck: " + e);
             } finally {
                 rechecking = false;
             }

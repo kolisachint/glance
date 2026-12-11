@@ -63,7 +63,13 @@ final class Watchlist {
     void refresh() {
         importInbox();
         resolveUnknown();
-        Work.io(this::recheckInstalled);   // package lookups: never on the main thread
+        Work.io(() -> {   // package lookups: never on the main thread
+            try {
+                recheckInstalled();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("watchlist recheck: " + e);
+            }
+        });
     }
 
     // MARK: - Files (private: survive reboot; the lists never go in git)
@@ -222,6 +228,8 @@ final class Watchlist {
         Work.io(() -> {
             try {
                 doSyncStremio();
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("watchlist sync: " + e);
             } finally {
                 stremioSyncing = false;
             }

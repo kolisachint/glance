@@ -1,5 +1,6 @@
 package io.glance.tv;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -128,7 +129,12 @@ final class RemoteKeys {
                 ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 : launchIntent(c.getPackageManager(), pkg);
         AppLog.w("remote key " + e.getKeyCode() + " -> " + pkg + (intent == null ? " (not installed)" : ""));
-        if (intent != null) c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        if (intent == null) return;
+        try {
+            c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            AppLog.w("remote key: " + e);   // the app went away or can't be opened: the key is still ours
+        }
     }
 
     /** The app's TV launcher, or its plain one (kept here, not in HomeApps, so the key process stays small). */
