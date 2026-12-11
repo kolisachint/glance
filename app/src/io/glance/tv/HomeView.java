@@ -1811,16 +1811,22 @@ final class HomeView extends View implements Choreographer.FrameCallback {
             appsAt = up;
         }
         background(() -> {
-            final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
-            final List<HomeApps.Item> d = drawerList(c);
-            final List<HomeApps.Item> o = apps ? HomeApps.others(c) : null;
-            handler.post(() -> {
-                if (s != null) setShelf(s);
-                setDrawerItems(d);
-                if (o != null && !sheetOpen) setOthers(o);
-                else if (o != null) appsStale = true;   // All Apps is open: its list comes next time
-                if (apps) labels();
-            });
+            try {
+                final List<HomeApps.Item> s = apps ? HomeApps.shelf(c, true) : null;
+                final List<HomeApps.Item> d = drawerList(c);
+                final List<HomeApps.Item> o = apps ? HomeApps.others(c) : null;
+                handler.post(() -> {
+                    if (s != null) setShelf(s);
+                    setDrawerItems(d);
+                    if (o != null && !sheetOpen) setOthers(o);
+                    else if (o != null) appsStale = true;   // All Apps is open: its list comes next time
+                    if (apps) labels();
+                });
+            } catch (RuntimeException | OutOfMemoryError e) {
+                // The stamps were taken before this job: without this the apps wait for the 15-min refresh.
+                handler.post(() -> appsStale = true);
+                throw e;   // logged by background()
+            }
         });
     }
 
