@@ -122,6 +122,7 @@ public class HomeActivity extends Activity {
                     AppLog.w("safe screen: resume " + e);
                 }
             }
+            if (fallback != null) fallback.relock();
             return;
         }
         if (prefsVersion != Prefs.version) {
@@ -150,6 +151,7 @@ public class HomeActivity extends Activity {
                 return;
             }
             if (safe != null) safe.startTicker();
+            if (fallback != null) fallback.relock();
             return;
         }
         if (home == null || home.isLocked()) return;   // the lock screen stays: reset would close nothing visible
