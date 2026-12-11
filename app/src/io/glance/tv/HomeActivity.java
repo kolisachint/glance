@@ -20,6 +20,7 @@ public class HomeActivity extends Activity {
     private HomeView home;
     private View launchView;
     private SafeHomeView safe;   // the safe screen, while the crash guard is on
+    private SafeHomeFallback fallback;   // the minimal safe screen, when the full one can't be built
     private boolean safeMode;
     private boolean resumed;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
@@ -49,22 +50,36 @@ public class HomeActivity extends Activity {
         setContentView(launchView);
     }
 
-    /** The safe screen; if it can't be built, a plain notice (the TV's own home is requested either way). */
+    /**
+     * The safe screen. If it can't be built, the minimal one (PIN and TV Settings, plain views), and if that fails too, a
+     * text notice: never a screen with nothing to press. `safe` is only kept when the full screen is the one showing.
+     */
     private void showSafe() {
+        safe = null;
         try {
             safe = new SafeHomeView(this);
             setContentView(safe);
             safe.focusFirst();
+            return;
         } catch (Throwable error) {
             AppLog.w("safe screen: " + error);
-            TextView t = new TextView(this);
-            t.setText(Ui.tr("Glance's home screen ran into a problem.\nGoing back to the TV's original home screen…"));
-            t.setTextColor(Color.WHITE);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-            t.setGravity(Gravity.CENTER);
-            t.setBackgroundColor(Color.rgb(7, 11, 30));
-            setContentView(t);
+            safe = null;
         }
+        try {
+            fallback = new SafeHomeFallback(this);
+            setContentView(fallback);
+            return;
+        } catch (Throwable error) {
+            AppLog.w("safe screen fallback: " + error);
+            fallback = null;
+        }
+        TextView t = new TextView(this);
+        t.setText(Ui.tr("Glance's home screen ran into a problem.\nGoing back to the TV's original home screen…"));
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        t.setGravity(Gravity.CENTER);
+        t.setBackgroundColor(Color.rgb(7, 11, 30));
+        setContentView(t);
     }
 
     /** What the Assistant or the system searched for (android.intent.action.SEARCH, the Assistant's SEARCH_ACTION), or null. */
@@ -100,7 +115,13 @@ public class HomeActivity extends Activity {
                 recreate();
                 return;
             }
-            if (safe != null) safe.refresh();
+            if (safe != null) {
+                try {
+                    safe.refresh();
+                } catch (Throwable e) {
+                    AppLog.w("safe screen: resume " + e);
+                }
+            }
             return;
         }
         if (prefsVersion != Prefs.version) {
@@ -169,6 +190,12 @@ public class HomeActivity extends Activity {
             if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
                     || code == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(event);
             return safe.onKey(event);
+        }
+        if (fallback != null && fallback.isLocked()) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+                    || code == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(event);
+            return fallback.onKey(event);
         }
         if (home != null && home.isLocked()) {
             // The PIN screen is up: no remote app buttons past us (volume still reaches the system).

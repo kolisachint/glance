@@ -1,0 +1,134 @@
+package io.glance.tv;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The last safe screen, for when SafeHomeView can't be built: a PIN entry when a PIN is set (the same entry, SafeHomePin)
+ * and a TV Settings button. Only the most basic views, nothing that could fail on its own.
+ */
+final class SafeHomeFallback extends LinearLayout {
+    private final Activity activity;
+    private final SafeHomePin pin;
+    private final TextView[] dots = new TextView[4];
+    private final TextView hint;
+    private final LinearLayout lockPart, unlockedPart;
+    private boolean locked;
+
+    SafeHomeFallback(Activity activity) {
+        super(activity);
+        this.activity = activity;
+        setOrientation(VERTICAL);
+        setGravity(Gravity.CENTER);
+        setBackgroundColor(Color.rgb(7, 11, 30));
+
+        TextView title = text(28, Color.WHITE);
+        title.setText(Ui.tr("Glance's home screen ran into a problem."));
+        addView(title, wrap());
+
+        // The PIN cells and their hint are shown while the session is closed; the settings button after the PIN.
+        lockPart = new LinearLayout(activity);
+        lockPart.setOrientation(VERTICAL);
+        lockPart.setGravity(Gravity.CENTER);
+        LinearLayout cells = new LinearLayout(activity);
+        cells.setOrientation(HORIZONTAL);
+        cells.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 4; i++) {
+            dots[i] = text(36, Color.WHITE);
+            cells.addView(dots[i], wrap());
+        }
+        lockPart.addView(cells, wrap());
+        hint = text(18, Color.rgb(200, 206, 226));
+        lockPart.addView(hint, wrap());
+        pin = new SafeHomePin(this::unlocked);
+        addView(lockPart, wrap());
+
+        unlockedPart = new LinearLayout(activity);
+        unlockedPart.setOrientation(VERTICAL);
+        unlockedPart.setGravity(Gravity.CENTER);
+        TextView note = text(18, Color.rgb(200, 206, 226));
+        note.setText(Ui.tr("Open the TV's settings to change the home screen."));
+        unlockedPart.addView(note, wrap());
+        Button tvSettings = button(Ui.tr("TV Settings"));
+        tvSettings.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                openTvSettings();
+            }
+        });
+        unlockedPart.addView(tvSettings, wrap());
+        addView(unlockedPart, wrap());
+
+        locked = Prefs.hasPin() && !Prefs.sessionOpen(0);
+        lockPart.setVisibility(locked ? VISIBLE : GONE);
+        unlockedPart.setVisibility(locked ? GONE : VISIBLE);
+        if (locked) showPin();
+    }
+
+    /** Any key on the PIN entry goes to it (HomeActivity's dispatch sends them here while the entry is up). */
+    boolean onKey(KeyEvent e) {
+        if (!locked) return false;
+        pin.onKey(e);
+        if (locked) showPin();
+        return true;
+    }
+
+    /** Whether the PIN entry is up (HomeActivity routes the keys here while it is). */
+    boolean isLocked() {
+        return locked;
+    }
+
+    private void unlocked() {
+        locked = false;
+        unlockedPart.setVisibility(VISIBLE);
+        lockPart.setVisibility(GONE);
+        hint.setText("");
+    }
+
+    private void showPin() {
+        for (int i = 0; i < 4; i++) {
+            char d = pin.digit(i);
+            dots[i].setText(d == ' ' ? "-" : String.valueOf(d));
+            dots[i].setBackgroundColor(i == pin.slot() ? Color.rgb(60, 70, 110) : Color.rgb(20, 26, 50));
+        }
+        hint.setText(pin.error().isEmpty() ? Ui.tr("0-9 or arrows, Back deletes") : pin.error());
+    }
+
+    private void openTvSettings() {
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            hint.setText(Ui.tr("Couldn't open the settings."));
+        }
+    }
+
+    private Button button(String label) {
+        Button b = new Button(activity);
+        b.setText(label);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        return b;
+    }
+
+    private TextView text(int sp, int color) {
+        TextView t = new TextView(activity);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, 8, 0, 8);
+        return t;
+    }
+
+    private LinearLayout.LayoutParams wrap() {
+        return new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+}

@@ -27,11 +27,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The safe screen: shown instead of the home screen after 3 crashes in 5 min (HomeActivity). Plain views only (no
+ * The safe screen: shown instead of the home screen while the safe mode is on (HomeActivity). Plain views only (no
  * images, no TMDB, no fonts), so it can't fail the way the home screen did. With a home PIN set, it asks for the PIN
- * first (the same entry as the home screen's, and the same session), because the key service keeps the TV locked
- * until then. After that it offers the TV's own home screen (when one is on), Glance again, Glance's and the TV's
- * settings, changing the home app, Original mode, and the TV's apps: a way out that doesn't depend on any one of them.
+ * first (the same session as the home screen's), because the key service keeps the TV locked until then. After that
+ * it offers the TV's own home screen (when one is on), Glance again, Glance's and the TV's settings, changing the home
+ * app, Original mode, and the TV's apps: a way out that doesn't depend on any one of them.
  */
 final class SafeHomeView extends LinearLayout {
     private static final int MAX_APPS = 48;
@@ -54,17 +54,19 @@ final class SafeHomeView extends LinearLayout {
     private final TextView reason;
     private final TextView footer;
     private final Button homeButton;     // "Open the TV's home screen": hidden when no TV home is on
+    private final Button tvSettingsButton;
+    private final Button retryButton;
     private final TextView modeLine;     // the Original mode switch: its step, or why it failed
     private final TextView modeHint;     // what to do when the switch fails (debugging)
     private final TextView[] dots = new TextView[4];
-    private TextView pinLine;            // the hint, or the error
-    private final char[] pinDigits = {' ', ' ', ' ', ' '};
-    private int pinSlot;
-    private String pinError = "";
+    private final TextView pinLine;      // the hint, or the error
+    private final SafeHomePin pin = new SafeHomePin(this::unlocked);
     private boolean locked;
     private int ticks;
     private final long shownAt = SystemClock.elapsedRealtime();
     private long asked = -1;             // when "Switch to the TV's own home" was pressed (elapsedRealtime), or -1
+    /** The TV's home screens that are on, read when the screen opens or resumes (not on every tick). */
+    private List<ComponentName> homes = new ArrayList<>();
     /** The revert runs in the background: look again every few seconds for a while, so its result shows here. */
     private final Runnable ticker = this::tick;
     private final Runnable hintLater = this::hintBack;
@@ -95,10 +97,11 @@ final class SafeHomeView extends LinearLayout {
         LinearLayout row1 = row();
         homeButton = button(Ui.tr("Open the TV's home screen"), this::openOriginalHome);
         row1.addView(homeButton);
-        row1.addView(button(Ui.tr("Try Glance again"), () -> {
-            Watchdog.clear(activity);   // the count starts over; the last crash stays for the record
+        retryButton = button(Ui.tr("Try Glance again"), () -> {
+            Watchdog.clear(activity);   // leaves the safe mode; the last crash stays for the record
             activity.recreate();
-        }));
+        });
+        row1.addView(retryButton);
         row1.addView(button(Ui.tr("Home Settings"), () -> {
             try {
                 activity.startActivity(new Intent(activity, SettingsActivity.class));
@@ -109,7 +112,8 @@ final class SafeHomeView extends LinearLayout {
         main.addView(row1, wrap());
 
         LinearLayout row2 = row();
-        row2.addView(button(Ui.tr("TV Settings"), this::openTvSettings));
+        tvSettingsButton = button(Ui.tr("TV Settings"), this::openTvSettings);
+        row2.addView(tvSettingsButton);
         row2.addView(button(Ui.tr("Change home app"), this::changeHomeApp));
         row2.addView(button(Ui.tr("Switch to the TV's own home"), this::switchToOriginal));
         main.addView(row2, wrap());
@@ -134,16 +138,22 @@ final class SafeHomeView extends LinearLayout {
         footer = text(14, Color.rgb(120, 126, 150));
         main.addView(footer, wrap());
 
-        lock = pinPanel();
+        pinLine = text(18, Color.rgb(200, 206, 226));
+        lock = pinPanel(pinLine);
         lock.setVisibility(GONE);   // refresh() shows it when the session is closed
         addView(lock, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        refresh();   // also shows the PIN entry when the session is closed
+        homes = originalHomes();   // read on open and on resume, not every tick
+        try {
+            refresh();   // also shows the PIN entry when the session is closed
+        } catch (Throwable e) {
+            AppLog.w("safe screen: first look " + e);   // the ticker looks again; the buttons still work
+        }
         startTicker();
     }
 
-    /** The PIN entry: a title, four cells and the hint or the error. */
-    private LinearLayout pinPanel() {
+    /** The PIN entry: a title, four cells and the hint or the error (on hintLine). */
+    private LinearLayout pinPanel(TextView hintLine) {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(VERTICAL);
         panel.setGravity(Gravity.CENTER);
@@ -159,18 +169,25 @@ final class SafeHomeView extends LinearLayout {
             row.addView(dots[i], lp);
         }
         panel.addView(row, wrap());
-        pinLine = text(18, Color.rgb(200, 206, 226));
-        panel.addView(pinLine, wrap());
+        panel.addView(hintLine, wrap());
         return panel;
     }
 
-    /** Puts the focus on the first visible button (the TV's remote needs one focused view). */
+    /**
+     * Puts the focus on the first button of the main screen: TV Settings, or the TV-home button when it shows. Never
+     * "Try Glance again" (a press there restarts the screen).
+     */
     void focusFirst() {
         post(() -> {
             if (locked) return;
-            Button first = firstButton(main);
-            if (first != null) first.requestFocus();
+            Button target = homeButton.getVisibility() == VISIBLE ? homeButton : tvSettingsButton;
+            if (target.getVisibility() == VISIBLE) target.requestFocus();
         });
+    }
+
+    /** The PIN was entered (or none is set): the session is open; the main screen shows. */
+    private void unlocked() {
+        showLock(false);
     }
 
     /** Reads the current state: the revert's failure, the last crash, the mode switch, and whether the PIN is asked. */
@@ -193,16 +210,20 @@ final class SafeHomeView extends LinearLayout {
         String summary = Watchdog.lastCrashSummary(activity);
         footer.setText(summary == null ? "" : Ui.trf("Last crash: {why}", "why", summary));
         footer.setVisibility(summary == null ? GONE : VISIBLE);
-        homeButton.setVisibility(originalHomes().isEmpty() ? GONE : VISIBLE);
+        homeButton.setVisibility(homes.isEmpty() ? GONE : VISIBLE);
         modeStatus();
         // Locked while a PIN is set and the right one wasn't entered since the lock last showed (as the home screen).
         boolean want = Prefs.hasPin() && !Prefs.sessionOwnOpen();
         if (want != locked) showLock(want);
     }
 
-    /** The Original mode switch: its step while it runs, why it failed (with the debugging hint), or nothing. */
+    /**
+     * The Original mode switch: its step while it runs, and why it failed (with the debugging hint). A failure from an
+     * earlier session shows only when this screen asked for the switch.
+     */
     private void modeStatus() {
-        String busy = HomeMode.modeBusy(activity), error = HomeMode.modeError(activity);
+        String busy = HomeMode.modeBusy(activity);
+        String error = asked >= 0 ? HomeMode.modeError(activity) : "";
         if (!busy.isEmpty()) {
             modeLine.setText(busy);
             modeLine.setVisibility(VISIBLE);
@@ -221,15 +242,21 @@ final class SafeHomeView extends LinearLayout {
         }
     }
 
+    /** One look at the state; never lets an exception reach the message loop (the screen would be left as it is). */
     private void tick() {
-        refresh();
+        try {
+            refresh();
+        } catch (Throwable e) {
+            AppLog.w("safe screen: refresh " + e);
+        }
         if (++ticks < TICKS) postDelayed(ticker, TICK_MS);
     }
 
-    /** Looks again for a while (after the Home key asked for the revert again, or after a button asked for a switch). */
+    /** Looks again for a while (on open, after the Home key asked for the revert again, or after a switch was asked). */
     void startTicker() {
         removeCallbacks(ticker);
         ticks = 0;
+        homes = originalHomes();   // the TV's homes may have changed while we were away
         post(ticker);
     }
 
@@ -246,121 +273,51 @@ final class SafeHomeView extends LinearLayout {
 
     private void showLock(boolean on) {
         locked = on;
-        clearPin();
-        pinError = "";
+        pin.clear();
+        pin.clearError();
         lock.setVisibility(on ? VISIBLE : GONE);
         main.setVisibility(on ? GONE : VISIBLE);
         if (on) pinShow();
         else focusFirst();
     }
 
-    /** Empty PIN, cursor home. */
-    private void clearPin() {
-        for (int i = 0; i < 4; i++) pinDigits[i] = ' ';
-        pinSlot = 0;
-    }
-
-    private int pinFilled() {
-        int n = 0;
-        for (char d : pinDigits) if (d != ' ') n++;
-        return n;
-    }
-
-    /** The next empty cell at or after from (wrapping), or the cursor when all are full. */
-    private int nextEmpty(int from) {
-        for (int k = 0; k < 4; k++) {
-            int i = (from + k) % 4;
-            if (pinDigits[i] == ' ') return i;
-        }
-        return pinSlot;
-    }
-
-    /** Up/down on the cursor cell: empty starts at 0 (up) or 9 (down), then cycles. */
-    private void cycleSlot(int dir) {
-        char cur = pinDigits[pinSlot];
-        int d = cur == ' ' ? (dir > 0 ? 0 : 9) : (cur - '0' + dir + 10) % 10;
-        pinDigits[pinSlot] = (char) ('0' + d);
-        pinError = "";
-    }
-
     private void pinShow() {
         for (int i = 0; i < 4; i++) {
-            dots[i].setText(pinDigits[i] == ' ' ? "-" : String.valueOf(pinDigits[i]));
-            dots[i].setBackgroundColor(i == pinSlot ? Color.rgb(60, 70, 110) : Color.rgb(20, 26, 50));
+            char d = pin.digit(i);
+            dots[i].setText(d == ' ' ? "-" : String.valueOf(d));
+            dots[i].setBackgroundColor(i == pin.slot() ? Color.rgb(60, 70, 110) : Color.rgb(20, 26, 50));
         }
-        pinLine.setText(pinError.isEmpty() ? Ui.tr("0-9 or arrows, Back deletes") : pinError);
+        String error = pin.error();
+        pinLine.setText(error.isEmpty() ? Ui.tr("0-9 or arrows, Back deletes") : error);
     }
 
     /**
-     * While locked, every key comes here (HomeActivity): digits or up/down fill the PIN, OK checks it, Back deletes.
+     * While locked, every key comes here (HomeActivity): the PIN entry takes it (digits, arrows, OK; Back deletes).
      * Same keys as the home screen's PIN entry (HomeView.pinKey).
      */
     boolean onKey(KeyEvent e) {
-        if (e.getAction() != KeyEvent.ACTION_DOWN || e.getRepeatCount() > 0) return true;
-        int digit = digitOf(e);
-        if (digit >= 0) {
-            pinDigits[pinSlot] = (char) ('0' + digit);
-            pinError = "";
-            pinSlot = nextEmpty(pinSlot + 1);
-            if (pinFilled() == 4) checkPin();
-            else pinShow();
-            return true;
-        }
-        int code = e.getKeyCode();
-        if (code == KeyEvent.KEYCODE_DPAD_UP) cycleSlot(1);
-        else if (code == KeyEvent.KEYCODE_DPAD_DOWN) cycleSlot(-1);
-        else if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
-            if (pinSlot > 0) pinSlot--;
-        } else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
-            if (pinSlot < 3) pinSlot++;
-        } else if (code == KeyEvent.KEYCODE_DEL || code == KeyEvent.KEYCODE_BACK) {
-            pinDigits[pinSlot] = ' ';
-            if (pinSlot > 0) pinSlot--;
-            pinError = "";
-        } else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
-                || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
-            if (pinFilled() == 4) checkPin();
+        pin.onKey(e);
+        if (!locked) return true;   // the PIN was right: the screen is up
+        // A wrong-try pause (Prefs.checkPin) started by this key: the hint comes back when it's over.
+        long wait = Prefs.pinWait();
+        if (wait > 0) {
+            removeCallbacks(hintLater);
+            postDelayed(hintLater, wait);
         }
         pinShow();
         return true;   // locked: nothing else leaves the PIN entry
     }
 
-    /** Four digits in: the right ones open the session (as the home screen does), wrong ones start over after a pause. */
-    private void checkPin() {
-        if (pinFilled() != 4) return;
-        if (!Prefs.hasPin() || Prefs.checkPin(new String(pinDigits))) {
-            Prefs.startSession();   // before anything can open: the key service lets apps through from now
-            showLock(false);
-            return;
-        }
-        clearPin();
-        long wait = Prefs.pinWait();
-        pinError = wait > 0 ? Ui.trf("Too many tries. Wait {n} s.", "n", (wait + 999) / 1000)
-                : Ui.tr("Wrong PIN, try again.");
-        pinShow();
-        if (wait > 0) postDelayed(hintLater, wait);
-    }
-
     /** The pause after wrong PINs is over: the hint comes back. */
     private void hintBack() {
         if (!locked || Prefs.pinWait() > 0) return;
-        pinError = "";
+        pin.clearError();
         pinShow();
-    }
-
-    /** A remote or keyboard digit 0-9, or -1. Same as HomeView.digitOf. */
-    private static int digitOf(KeyEvent e) {
-        int code = e.getKeyCode();
-        if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) return code - KeyEvent.KEYCODE_0;
-        if (code >= KeyEvent.KEYCODE_NUMPAD_0 && code <= KeyEvent.KEYCODE_NUMPAD_9) return code - KeyEvent.KEYCODE_NUMPAD_0;
-        int u = e.getUnicodeChar();
-        if (u >= '0' && u <= '9') return u - '0';
-        return -1;
     }
 
     /** Opens the TV's own home screen over Glance (explicit component, so it works while Glance still holds the HOME role). */
     private void openOriginalHome() {
-        for (ComponentName home : originalHomes()) {
+        for (ComponentName home : homes) {
             Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setComponent(home).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
@@ -379,7 +336,7 @@ final class SafeHomeView extends LinearLayout {
      */
     private List<ComponentName> originalHomes() {
         List<ComponentName> out = new ArrayList<>();
-        try {
+        try {   // a failed look is no homes: the TV-home button stays hidden
             PackageManager pm = activity.getPackageManager();
             for (ResolveInfo ri : pm.queryIntentActivities(
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) {
@@ -443,49 +400,48 @@ final class SafeHomeView extends LinearLayout {
         startTicker();
     }
 
-    /** The TV's apps with a launcher icon, as a grid of plain buttons (labels only). */
+    /** The TV's apps with a launcher icon, as a grid of plain buttons (labels only). Never throws: no apps, no grid. */
     private LinearLayout apps() {
         LinearLayout grid = new LinearLayout(activity);
         grid.setOrientation(VERTICAL);
-        PackageManager pm = activity.getPackageManager();
-        List<String[]> launchable;
         try {
-            launchable = HomeApps.launchable(activity);
-        } catch (RuntimeException e) {
-            launchable = new ArrayList<>();
-        }
-        LinearLayout row = null;
-        int count = 0;
-        Set<String> seen = new HashSet<>();
-        for (String[] app : launchable) {
-            if (count >= MAX_APPS) break;
-            final String pkg = app[0];
-            if (pkg.equals(HomeMode.PKG) || !seen.add(pkg)) continue;
-            if (row == null || row.getChildCount() == ROW) {
-                row = new LinearLayout(activity);
-                row.setOrientation(HORIZONTAL);
-                grid.addView(row, wrap());
-            }
-            String label = app[1] == null || app[1].isEmpty() ? pkg : app[1];
-            row.addView(button(label, new Runnable() {
-                @Override public void run() {
-                    Intent intent = HomeApps.launchIntent(pm, pkg);
-                    if (intent == null) {
-                        toast(Ui.tr("Couldn't open the app."));
-                        return;
-                    }
-                    try {
-                        activity.startActivity(intent);
-                    } catch (RuntimeException e) {
-                        toast(Ui.tr("Couldn't open the app."));
-                    }
+            PackageManager pm = activity.getPackageManager();
+            List<String[]> launchable = HomeApps.launchable(activity);
+            LinearLayout row = null;
+            int count = 0;
+            Set<String> seen = new HashSet<>();
+            for (String[] app : launchable) {
+                if (count >= MAX_APPS) break;
+                final String pkg = app[0];
+                if (pkg.equals(HomeMode.PKG) || !seen.add(pkg)) continue;
+                if (row == null || row.getChildCount() == ROW) {
+                    row = new LinearLayout(activity);
+                    row.setOrientation(HORIZONTAL);
+                    grid.addView(row, wrap());
                 }
-            }), appParams());
-            count++;
-        }
-        // Fill the last row, so the buttons keep their width.
-        if (row != null) {
-            while (row.getChildCount() < ROW) row.addView(new View(activity), new LayoutParams(0, 1, 1f));
+                String label = app[1] == null || app[1].isEmpty() ? pkg : app[1];
+                row.addView(button(label, new Runnable() {
+                    @Override public void run() {
+                        Intent intent = HomeApps.launchIntent(pm, pkg);
+                        if (intent == null) {
+                            toast(Ui.tr("Couldn't open the app."));
+                            return;
+                        }
+                        try {
+                            activity.startActivity(intent);
+                        } catch (RuntimeException e) {
+                            toast(Ui.tr("Couldn't open the app."));
+                        }
+                    }
+                }), appParams());
+                count++;
+            }
+            // Fill the last row, so the buttons keep their width.
+            if (row != null) {
+                while (row.getChildCount() < ROW) row.addView(new View(activity), new LayoutParams(0, 1, 1f));
+            }
+        } catch (Throwable e) {
+            AppLog.w("safe screen: apps " + e);
         }
         return grid;
     }
@@ -540,19 +496,5 @@ final class SafeHomeView extends LinearLayout {
 
     private int dp(int value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
-    }
-
-    /** The first button on screen (a hidden one is skipped). */
-    private static Button firstButton(View root) {
-        if (root.getVisibility() != VISIBLE) return null;
-        if (root instanceof Button) return (Button) root;
-        if (root instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) root;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                Button b = firstButton(g.getChildAt(i));
-                if (b != null) return b;
-            }
-        }
-        return null;
     }
 }
