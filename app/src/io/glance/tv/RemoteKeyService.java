@@ -82,14 +82,14 @@ public class RemoteKeyService extends AccessibilityService {
     }
 
     /**
-     * The home screen crashed 3 times in 5 min: it is broken, so apps are not sent back to it (that loops). Watchdog's
-     * files are in the app's own files dir, the same for every process. Read at most every 5 s.
+     * The home screen is in safe mode (crashed 3 times, see Watchdog.safeMode): it is broken, so apps are not sent back
+     * to it (that loops). Watchdog's files are in the app's own files dir, the same for every process. Read at most every 5 s.
      */
     private boolean crashing() {
         long now = SystemClock.elapsedRealtime();
         if (now - crashingAt > 5_000) {
             crashingAt = now;
-            crashing = Watchdog.crashedTooOften(this);
+            crashing = Watchdog.safeMode(this);
         }
         return crashing;
     }

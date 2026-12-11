@@ -28,7 +28,7 @@ public class HomeActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Watchdog.install(this);
-        if (Watchdog.crashedTooOften(this)) {
+        if (Watchdog.safeMode(this)) {
             // Don't draw the home screen again: ask the main process for the TV's own one, and show the safe screen.
             safeMode = true;
             HomeMode.requestRevertHome(this);
@@ -94,8 +94,9 @@ public class HomeActivity extends Activity {
         super.onResume();
         resumed = true;
         if (safeMode) {
-            // Glance tries again once the crashes are out of the 5-min window (the Home key tries too, see onNewIntent).
-            if (!Watchdog.crashedTooOften(this)) {
+            // The safe mode ends only by "Try Glance again" or by Glance mode applied again (both clear the flag): then the
+            // home screen starts. Not on a timer: a home that crashed would just crash again.
+            if (!Watchdog.safeMode(this)) {
                 recreate();
                 return;
             }
@@ -121,9 +122,9 @@ public class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (safeMode) {
-            // Home on the safe screen: ask again for the TV's home, and start Glance again if the crashes have passed.
+            // Home on the safe screen: ask again for the TV's home screen (and start Glance only if the flag was cleared).
             HomeMode.requestRevertHome(this);
-            if (!Watchdog.crashedTooOften(this)) {
+            if (!Watchdog.safeMode(this)) {
                 recreate();
                 return;
             }

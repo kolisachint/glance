@@ -16,8 +16,9 @@ import java.util.Locale;
 /**
  * Safety net for the :home process (home screen and screensaver): each crash is recorded, and on the 3rd within 5 min
  * the home screen goes back to the TV's original one (requested from the main process) and the app leaves a notice.
- * Files: files/home-crashes.txt (the count) and files/home-last-crash.txt (the last crash, for the safe screen and
- * `adb shell content call --uri content://io.glance.tv.recovery --method last_crash`).
+ * Files: files/home-crashes.txt (the count), files/home-last-crash.txt (the last crash, for the safe screen and
+ * `adb shell content call --uri content://io.glance.tv.recovery --method last_crash`) and files/home-safe-mode (the
+ * flag that keeps the safe mode on: see safeMode).
  */
 final class Watchdog {
     private Watchdog() {}
@@ -26,6 +27,7 @@ final class Watchdog {
     private static final int LIMIT = 3;
     private static final int MAX_CHARS = 8000;   // the last-crash file
     private static final int MAX_FRAMES = 40;
+    private static final String SAFE_FLAG = "home-safe-mode";
     private static boolean installed;
 
     static synchronized void install(Context c) {
@@ -39,25 +41,45 @@ final class Watchdog {
             } catch (Throwable ignored) {
             }
             try {
-                if (record(app, System.currentTimeMillis()) >= LIMIT) HomeMode.requestRevertHome(app);
+                if (record(app, System.currentTimeMillis()) >= LIMIT) {
+                    markSafe(app);   // sticks until clear(): not just for the 5-min window
+                    HomeMode.requestRevertHome(app);
+                }
             } catch (Throwable ignored) {
             }
             if (previous != null) previous.uncaughtException(thread, error);
         });
     }
 
-    /** Our home screen crashed too often just now: don't retry (avoids a crash loop while the original comes back). */
+    /** Our home screen crashed 3 times in 5 min: the count is over the limit right now. */
     static boolean crashedTooOften(Context c) {
         return recent(c, System.currentTimeMillis()).size() >= LIMIT;
     }
 
     /**
-     * Starts the count over: after Glance mode is turned back on, or from the safe screen's "Try Glance again". Only the
-     * count is deleted; the last crash stays (lastCrash).
+     * The safe mode: the home screen crashed 3 times in a row, and stays off until clear(). Once tripped it doesn't end
+     * with the 5-min window: the TV's own home is asked for, and the safe screen stays until "Try Glance again" or Glance
+     * mode is applied again. Every guard (HomeActivity, the screensaver, the key service) asks this.
+     */
+    static boolean safeMode(Context c) {
+        return crashedTooOften(c) || safeFlag(c).exists();
+    }
+
+    /**
+     * Leaves the safe mode and starts the count over: after Glance mode is applied again, or from the safe screen's
+     * "Try Glance again". The last crash stays (lastCrash).
      */
     static void clear(Context c) {
         //noinspection ResultOfMethodCallIgnored
         file(c).delete();
+        //noinspection ResultOfMethodCallIgnored
+        safeFlag(c).delete();
+    }
+
+    private static void markSafe(Context c) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(safeFlag(c))) {
+            out.write(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()).getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     /** The last crash in full (time, thread, exception and stack, causes too), or null when none was recorded. Never throws. */
@@ -169,5 +191,9 @@ final class Watchdog {
 
     private static File lastCrashFile(Context c) {
         return new File(c.getFilesDir(), "home-last-crash.txt");
+    }
+
+    private static File safeFlag(Context c) {
+        return new File(c.getFilesDir(), SAFE_FLAG);
     }
 }

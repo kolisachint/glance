@@ -13,7 +13,7 @@ public class Screensaver extends DreamService {
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
         Watchdog.install(this);
-        if (Watchdog.crashedTooOften(this)) {
+        if (Watchdog.safeMode(this)) {
             // Same crash-loop guard as HomeActivity: don't draw again while the original home comes back.
             finish();
             return;
