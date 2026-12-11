@@ -132,8 +132,8 @@ final class RemoteKeys {
         if (intent == null) return;
         try {
             c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (ActivityNotFoundException | SecurityException e) {
-            AppLog.w("remote key: " + e);   // the app went away or can't be opened: the key is still ours
+        } catch (ActivityNotFoundException | SecurityException failed) {
+            AppLog.w("remote key: " + failed);   // the app went away or can't be opened: the key is still ours
         }
     }
 
