@@ -162,6 +162,13 @@ public class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (safe != null && safe.isLocked()) {
+            // The safe screen's PIN entry is up: nothing else gets the key (volume still reaches the system).
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+                    || code == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(event);
+            return safe.onKey(event);
+        }
         if (home != null && home.isLocked()) {
             // The PIN screen is up: no remote app buttons past us (volume still reaches the system).
             int code = event.getKeyCode();
