@@ -33,8 +33,12 @@ public class Recovery extends ContentProvider {
             out.putString("result", "PIN removed. Press Home on the TV.");
         } else if ("status".equals(method)) {
             out.putString("result", Prefs.hasPin() ? "PIN on" : "PIN off");
+        } else if ("last_crash".equals(method)) {
+            // Why the home screen last crashed (Watchdog); the text is in the Bundle, so the shell prints it in full.
+            String crash = Watchdog.lastCrash(Prefs.context());
+            out.putString("result", crash == null ? "no crash recorded" : crash);
         } else {
-            out.putString("result", "methods: remove_pin, status");
+            out.putString("result", "methods: remove_pin, status, last_crash");
         }
         return out;
     }
