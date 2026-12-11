@@ -532,17 +532,26 @@ final class HomeMode {
         // A home PIN is set: the TV's own home has no lock, so it stays ours (adb can still switch it, see the guide).
         if (Prefs.pinLocked()) {
             AppLog.w("home screen crashed 3 times; PIN set, so not handing the TV to the unlocked original home");
+            revertFailed(app, Ui.tr("A home PIN is set, so the TV's own home screen isn't opened from here. Ask for the PIN, or remove it over adb."));
             return;
         }
         synchronized (RUN) {
             JSONObject s = state(app);
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 boolean ours = homeHolder(adb).contains(PKG);
-                if (!ours && (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted"))) return;
+                if (!ours && (!FREE.equals(s.optString("mode")) || s.optBoolean("homeReverted"))) {
+                    // Nothing to give back (already done): an old failure reason no longer applies.
+                    if (s.has("revertFailed")) {
+                        s.remove("revertFailed");
+                        s.remove("revertFailedAt");
+                        save(app, s);
+                    }
+                    return;
+                }
                 String home = originalHome(s);
                 List<String> keptOff = stringList(s, "keptOff");
                 if (!restoreHome(adb, home)) {
-                    AppLog.w("could not give the home screen back");
+                    revertFailed(app, Ui.tr("Couldn't give the home screen back: the TV refused the change."));
                     return;
                 }
                 // Google TV's setup app only now, with its home screen back (alone, its recovery screen takes Home).
@@ -564,13 +573,36 @@ final class HomeMode {
                 // The screensaver first: if that fails, the revert isn't marked done and the next try does it again.
                 restoreScreensaver(adb, s);
                 s.put("homeReverted", true).put("disabled", kept);
+                s.remove("revertFailed");
+                s.remove("revertFailedAt");
                 save(app, s);
                 notice(app, Ui.tr("Glance's home screen crashed 3 times in a row; I switched back to the original one."));
                 adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
             } catch (Exception e) {
-                AppLog.w("could not give the home screen back: " + e.getMessage());
+                revertFailed(app, Ui.trf("Couldn't give the home screen back: {error}", "error",
+                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
             }
         }
+    }
+
+    /** Why giving the home screen back failed: kept for the safe screen (revertFailure), and a notice on the home screen. */
+    private static void revertFailed(Context c, String why) {
+        AppLog.w("could not give the home screen back: " + why);
+        JSONObject s = state(c);
+        try { s.put("revertFailed", why).put("revertFailedAt", System.currentTimeMillis()); } catch (JSONException ignored) {}
+        save(c, s);
+        notice(c, why);
+    }
+
+    /** Why the last attempt to give the home screen back failed, or null (none, or it has worked since). Reads one small file. */
+    static String revertFailure(Context c) {
+        String why = state(c).optString("revertFailed", "");
+        return why.isEmpty() ? null : why;
+    }
+
+    /** The TV's own home screen as recorded when Glance mode started ("package/activity"), or "" when none was recorded. */
+    static String recordedHome(Context c) {
+        return originalHome(state(c));
     }
 
     /**
