@@ -19,6 +19,10 @@ public class HomeReceiver extends BroadcastReceiver {
             Prefs.endSession();   // a PIN session from before the restart is over
             HomeMode.bootCheck(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            try {
+                Watchdog.clear(context);   // a new version starts with no safe mode; HomeActivity starts the home screen on resume
+            } catch (Throwable ignored) {
+            }
             HomeMode.verify(context);   // app updated: complete Glance mode if something is missing
             HomeMode.ensureRemoteService(context, 3_000);
         }

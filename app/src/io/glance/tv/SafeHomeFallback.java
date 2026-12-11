@@ -24,6 +24,7 @@ final class SafeHomeFallback extends LinearLayout {
     private final TextView[] dots = new TextView[4];
     private final TextView hint;
     private final LinearLayout lockPart, unlockedPart;
+    private final Button tvSettings;
     private boolean locked;
 
     SafeHomeFallback(Activity activity) {
@@ -60,13 +61,22 @@ final class SafeHomeFallback extends LinearLayout {
         TextView note = text(18, Color.rgb(200, 206, 226));
         note.setText(Ui.tr("Open the TV's settings to change the home screen."));
         unlockedPart.addView(note, wrap());
-        Button tvSettings = button(Ui.tr("TV Settings"));
+        tvSettings = button(Ui.tr("TV Settings"));
         tvSettings.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 openTvSettings();
             }
         });
         unlockedPart.addView(tvSettings, wrap());
+        // After TV Settings, so the focus starts there (as SafeHomeView's "Try Glance again" never gets it first).
+        Button retry = button(Ui.tr("Try Glance again"));
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Watchdog.clear(activity);   // leaves the safe mode; the last crash stays for the record
+                activity.recreate();
+            }
+        });
+        unlockedPart.addView(retry, wrap());
         addView(unlockedPart, wrap());
 
         locked = Prefs.hasPin() && !Prefs.sessionOpen(0);
@@ -93,6 +103,7 @@ final class SafeHomeFallback extends LinearLayout {
         unlockedPart.setVisibility(VISIBLE);
         lockPart.setVisibility(GONE);
         hint.setText("");
+        tvSettings.requestFocus();   // the first button, never "Try Glance again"
     }
 
     private void showPin() {
