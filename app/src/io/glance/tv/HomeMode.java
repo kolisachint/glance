@@ -529,13 +529,13 @@ final class HomeMode {
 
     /** Safety net: our home screen crashed 3 times in a row. The home screen and the screensaver go back; the rest stays. */
     static void revertHomeNow(Context app) {
-        // A home PIN is set: the TV's own home has no lock, so it stays ours (adb can still switch it, see the guide).
-        if (Prefs.pinLocked()) {
-            AppLog.w("home screen crashed 3 times; PIN set, so not handing the TV to the unlocked original home");
-            revertFailed(app, Ui.tr("A home PIN is set, so the TV's own home screen isn't opened from here. Ask for the PIN, or remove it over adb."));
-            return;
-        }
         synchronized (RUN) {
+            // A home PIN is set: the TV's own home has no lock, so it stays ours (adb can still switch it, see the guide).
+            if (Prefs.pinLocked()) {
+                AppLog.w("home screen crashed 3 times; PIN set, so not handing the TV to the unlocked original home");
+                revertFailed(app, Ui.tr("A home PIN is set, so the TV's own home screen isn't opened from here. Ask for the PIN, or remove it over adb."));
+                return;
+            }
             JSONObject s = state(app);
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 boolean ours = homeHolder(adb).contains(PKG);
@@ -589,9 +589,11 @@ final class HomeMode {
     private static void revertFailed(Context c, String why) {
         AppLog.w("could not give the home screen back: " + why);
         JSONObject s = state(c);
+        // The same reason as last time is no new notice (the list would fill with copies): only a new reason is one.
+        boolean changed = !why.equals(s.optString("revertFailed", ""));
         try { s.put("revertFailed", why).put("revertFailedAt", System.currentTimeMillis()); } catch (JSONException ignored) {}
         save(c, s);
-        notice(c, why);
+        if (changed) notice(c, why);
     }
 
     /** Why the last attempt to give the home screen back failed, or null (none, or it has worked since). Reads one small file. */
