@@ -1,14 +1,16 @@
 package io.glance.tv;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.util.TypedValue;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -28,13 +30,22 @@ import java.util.Set;
  * The safe screen: shown instead of the home screen after 3 crashes in 5 min (HomeActivity). Plain views only (no
  * images, no TMDB, no fonts), so it can't fail the way the home screen did. With a home PIN set, it asks for the PIN
  * first (the same entry as the home screen's, and the same session), because the key service keeps the TV locked
- * until then. After that it offers the TV's own home screen, Glance again, Glance's settings and the TV's apps.
+ * until then. After that it offers the TV's own home screen (when one is on), Glance again, Glance's and the TV's
+ * settings, changing the home app, Original mode, and the TV's apps: a way out that doesn't depend on any one of them.
  */
 final class SafeHomeView extends LinearLayout {
     private static final int MAX_APPS = 48;
     private static final int ROW = 4;
     private static final int TICKS = 30;   // 90 s of looking: past NO_ANSWER_MS
     private static final long TICK_MS = 3_000, NO_ANSWER_MS = 60_000;
+    /** The TV's settings app when the settings action doesn't open it (Android TV's own package). */
+    private static final ComponentName TV_SETTINGS =
+            new ComponentName("com.android.tv.settings", "com.android.tv.settings.MainSettings");
+    /** Tried in this order by "Change home app": the first that opens wins. */
+    private static final String[] HOME_APP_ACTIONS = {
+            Settings.ACTION_HOME_SETTINGS, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            Settings.ACTION_APPLICATION_SETTINGS, Settings.ACTION_SETTINGS,
+    };
 
     private final Activity activity;
     private final LinearLayout main;     // the safe screen; hidden while the PIN is asked
@@ -42,6 +53,9 @@ final class SafeHomeView extends LinearLayout {
     private final TextView status;
     private final TextView reason;
     private final TextView footer;
+    private final Button homeButton;     // "Open the TV's home screen": hidden when no TV home is on
+    private final TextView modeLine;     // the Original mode switch: its step, or why it failed
+    private final TextView modeHint;     // what to do when the switch fails (debugging)
     private final TextView[] dots = new TextView[4];
     private TextView pinLine;            // the hint, or the error
     private final char[] pinDigits = {' ', ' ', ' ', ' '};
@@ -50,6 +64,7 @@ final class SafeHomeView extends LinearLayout {
     private boolean locked;
     private int ticks;
     private final long shownAt = SystemClock.elapsedRealtime();
+    private long asked = -1;             // when "Switch to the TV's own home" was pressed (elapsedRealtime), or -1
     /** The revert runs in the background: look again every few seconds for a while, so its result shows here. */
     private final Runnable ticker = this::tick;
     private final Runnable hintLater = this::hintBack;
@@ -77,28 +92,36 @@ final class SafeHomeView extends LinearLayout {
         reason = text(18, Color.rgb(255, 190, 120));
         main.addView(reason, wrap());
 
-        LinearLayout buttons = new LinearLayout(activity);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.CENTER);
-        buttons.addView(button(Ui.tr("Open the TV's home screen"), new Runnable() {
-            @Override public void run() { openOriginalHome(); }
+        LinearLayout row1 = row();
+        homeButton = button(Ui.tr("Open the TV's home screen"), this::openOriginalHome);
+        row1.addView(homeButton);
+        row1.addView(button(Ui.tr("Try Glance again"), () -> {
+            Watchdog.clear(activity);   // the count starts over; the last crash stays for the record
+            activity.recreate();
         }));
-        buttons.addView(button(Ui.tr("Try Glance again"), new Runnable() {
-            @Override public void run() {
-                Watchdog.clear(activity);   // the count starts over; the last crash stays for the record
-                activity.recreate();
+        row1.addView(button(Ui.tr("Home Settings"), () -> {
+            try {
+                activity.startActivity(new Intent(activity, SettingsActivity.class));
+            } catch (RuntimeException e) {
+                toast(Ui.tr("Couldn't open the settings."));
             }
         }));
-        buttons.addView(button(Ui.tr("Home Settings"), new Runnable() {
-            @Override public void run() {
-                try {
-                    activity.startActivity(new Intent(activity, SettingsActivity.class));
-                } catch (RuntimeException e) {
-                    toast(Ui.tr("Couldn't open the settings."));
-                }
-            }
-        }));
-        main.addView(buttons, wrap());
+        main.addView(row1, wrap());
+
+        LinearLayout row2 = row();
+        row2.addView(button(Ui.tr("TV Settings"), this::openTvSettings));
+        row2.addView(button(Ui.tr("Change home app"), this::changeHomeApp));
+        row2.addView(button(Ui.tr("Switch to the TV's own home"), this::switchToOriginal));
+        main.addView(row2, wrap());
+
+        modeLine = text(18, Color.rgb(200, 206, 226));
+        modeLine.setVisibility(GONE);
+        main.addView(modeLine, wrap());
+
+        modeHint = text(16, Color.rgb(255, 190, 120));
+        modeHint.setText(Ui.tr("If the TV says debugging is off: TV Settings → Developer options → turn on debugging, then try again."));
+        modeHint.setVisibility(GONE);
+        main.addView(modeHint, wrap());
 
         TextView label = text(18, Color.rgb(200, 206, 226));
         label.setText(Ui.tr("Open an app"));
@@ -127,9 +150,7 @@ final class SafeHomeView extends LinearLayout {
         TextView title = text(28, Color.WHITE);
         title.setText(Ui.tr("Enter PIN"));
         panel.addView(title, wrap());
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER);
+        LinearLayout row = row();
         for (int i = 0; i < 4; i++) {
             dots[i] = text(36, Color.WHITE);
             dots[i].setGravity(Gravity.CENTER);
@@ -143,7 +164,7 @@ final class SafeHomeView extends LinearLayout {
         return panel;
     }
 
-    /** Puts the focus on the first button (the TV's remote needs one focused view). */
+    /** Puts the focus on the first visible button (the TV's remote needs one focused view). */
     void focusFirst() {
         post(() -> {
             if (locked) return;
@@ -152,7 +173,7 @@ final class SafeHomeView extends LinearLayout {
         });
     }
 
-    /** Reads the current state: the revert's failure (if any), the last crash, and whether the PIN is asked. */
+    /** Reads the current state: the revert's failure, the last crash, the mode switch, and whether the PIN is asked. */
     void refresh() {
         String why = HomeMode.revertFailure(activity);
         if (why == null) {
@@ -172,9 +193,32 @@ final class SafeHomeView extends LinearLayout {
         String summary = Watchdog.lastCrashSummary(activity);
         footer.setText(summary == null ? "" : Ui.trf("Last crash: {why}", "why", summary));
         footer.setVisibility(summary == null ? GONE : VISIBLE);
+        homeButton.setVisibility(originalHomes().isEmpty() ? GONE : VISIBLE);
+        modeStatus();
         // Locked while a PIN is set and the right one wasn't entered since the lock last showed (as the home screen).
         boolean want = Prefs.hasPin() && !Prefs.sessionOwnOpen();
         if (want != locked) showLock(want);
+    }
+
+    /** The Original mode switch: its step while it runs, why it failed (with the debugging hint), or nothing. */
+    private void modeStatus() {
+        String busy = HomeMode.modeBusy(activity), error = HomeMode.modeError(activity);
+        if (!busy.isEmpty()) {
+            modeLine.setText(busy);
+            modeLine.setVisibility(VISIBLE);
+            modeHint.setVisibility(GONE);
+        } else if (!error.isEmpty()) {
+            modeLine.setText(error);
+            modeLine.setVisibility(VISIBLE);
+            modeHint.setVisibility(VISIBLE);
+        } else if (asked >= 0 && SystemClock.elapsedRealtime() - asked < NO_ANSWER_MS) {
+            modeLine.setText(Ui.tr("Asking the TV to switch…"));
+            modeLine.setVisibility(VISIBLE);
+            modeHint.setVisibility(GONE);
+        } else {
+            modeLine.setVisibility(GONE);
+            modeHint.setVisibility(GONE);
+        }
     }
 
     private void tick() {
@@ -182,7 +226,7 @@ final class SafeHomeView extends LinearLayout {
         if (++ticks < TICKS) postDelayed(ticker, TICK_MS);
     }
 
-    /** Looks again for a while (after the Home key asked for the revert again). */
+    /** Looks again for a while (after the Home key asked for the revert again, or after a button asked for a switch). */
     void startTicker() {
         removeCallbacks(ticker);
         ticks = 0;
@@ -316,8 +360,7 @@ final class SafeHomeView extends LinearLayout {
 
     /** Opens the TV's own home screen over Glance (explicit component, so it works while Glance still holds the HOME role). */
     private void openOriginalHome() {
-        List<ComponentName> candidates = originalHomes();
-        for (ComponentName home : candidates) {
+        for (ComponentName home : originalHomes()) {
             Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                     .setComponent(home).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
@@ -330,13 +373,13 @@ final class SafeHomeView extends LinearLayout {
         toast(Ui.tr("No other home screen was found on this TV."));
     }
 
-    /** The home screen recorded when Glance mode started, then any other HOME activity that isn't ours, setup or Android's fallback. */
+    /**
+     * The TV's home screens that are on now: enabled HOME activities that are neither Glance, nor setup, nor Android's
+     * fallback home. The one recorded when Glance mode started goes first, when it is one of them. Empty when none.
+     */
     private List<ComponentName> originalHomes() {
         List<ComponentName> out = new ArrayList<>();
         try {
-            String recorded = HomeMode.recordedHome(activity);
-            ComponentName c = recorded == null || recorded.isEmpty() ? null : ComponentName.unflattenFromString(recorded);
-            if (c != null && usableHome(c.getPackageName())) out.add(c);
             PackageManager pm = activity.getPackageManager();
             for (ResolveInfo ri : pm.queryIntentActivities(
                     new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) {
@@ -344,14 +387,60 @@ final class SafeHomeView extends LinearLayout {
                 if (ai == null || !usableHome(ai.packageName) || ai.name.contains("FallbackHome")) continue;
                 out.add(new ComponentName(ai.packageName, ai.name));
             }
+            String recorded = HomeMode.recordedHome(activity);
+            ComponentName c = recorded == null || recorded.isEmpty() ? null : ComponentName.unflattenFromString(recorded);
+            if (c != null && out.remove(c)) out.add(0, c);
         } catch (RuntimeException ignored) {
-            // whatever was found so far is still tried
+            // whatever was found so far is still used
         }
         return out;
     }
 
     private static boolean usableHome(String pkg) {
         return pkg != null && !pkg.equals(HomeMode.PKG) && !pkg.contains("setup") && !pkg.equals("com.android.provision");
+    }
+
+    /** Opens a settings screen; false when none opened (not found, or not allowed). */
+    private boolean startSettings(Intent intent) {
+        try {
+            activity.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** The TV's own settings (Settings.ACTION_SETTINGS), else the Android TV settings app by name. */
+    private void openTvSettings() {
+        if (startSettings(new Intent(Settings.ACTION_SETTINGS))) return;
+        if (startSettings(new Intent().setComponent(TV_SETTINGS))) return;
+        toast(Ui.tr("Couldn't open the settings."));
+    }
+
+    /**
+     * The first home-app screen that opens: resolved ones first, then the starts as they are (package visibility can
+     * hide a settings screen from resolveActivity, and a start that fails just says so).
+     */
+    private void changeHomeApp() {
+        PackageManager pm = activity.getPackageManager();
+        for (String action : HOME_APP_ACTIONS) {
+            Intent intent = new Intent(action);
+            if (intent.resolveActivity(pm) != null && startSettings(intent)) return;
+        }
+        for (String action : HOME_APP_ACTIONS) {
+            if (startSettings(new Intent(action))) return;
+        }
+        toast(Ui.tr("Couldn't open the settings."));
+    }
+
+    /**
+     * Original mode: the full switch (apps, home screen and screensaver back, through ADB). Runs as a job; its step and
+     * any failure show on the line under the buttons (modeStatus).
+     */
+    private void switchToOriginal() {
+        asked = SystemClock.elapsedRealtime();
+        HomeMode.request(activity, HomeMode.ORIGINAL);
+        startTicker();
     }
 
     /** The TV's apps with a launcher icon, as a grid of plain buttons (labels only). */
@@ -401,6 +490,13 @@ final class SafeHomeView extends LinearLayout {
         return grid;
     }
 
+    private LinearLayout row() {
+        LinearLayout r = new LinearLayout(activity);
+        r.setOrientation(HORIZONTAL);
+        r.setGravity(Gravity.CENTER);
+        return r;
+    }
+
     private Button button(String label, final Runnable action) {
         Button b = new Button(activity);
         b.setText(label);
@@ -446,7 +542,9 @@ final class SafeHomeView extends LinearLayout {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
+    /** The first button on screen (a hidden one is skipped). */
     private static Button firstButton(View root) {
+        if (root.getVisibility() != VISIBLE) return null;
         if (root instanceof Button) return (Button) root;
         if (root instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) root;

@@ -605,6 +605,19 @@ final class HomeMode {
         return originalHome(state(c));
     }
 
+    /** The step a mode switch is on now (for the safe screen), or "". A step older than 10 min is from a job that died. */
+    static String modeBusy(Context c) {
+        JSONObject s = state(c);
+        long at = s.optLong("busyAt", 0), now = SystemClock.elapsedRealtime();
+        if (at > now || now - at > 10 * 60_000L) return "";
+        return s.optString("busy", "");
+    }
+
+    /** How the last mode switch failed, or "" (it is cleared when the next one starts). */
+    static String modeError(Context c) {
+        return state(c).optString("error", "");
+    }
+
     /**
      * In Glance mode, checks that everything is still as we left it (the listed apps off, our home screen and
      * screensaver) and completes whatever is missing, with a notice. Runs after the TV boots (TV updates can turn
