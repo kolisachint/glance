@@ -44,6 +44,8 @@ public class RemoteKeyService extends AccessibilityService {
     private long homeAt = -1_000_000L;   // long ago (not MIN_VALUE: now - MIN_VALUE overflows)
     private String keyboard, dream, services;
     private long settingsAt = -1_000_000L;
+    private boolean crashing;            // the home screen crashed 3 times lately (Watchdog), checked every 5 s
+    private long crashingAt = -1_000_000L;
 
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -76,11 +78,26 @@ public class RemoteKeyService extends AccessibilityService {
         return Prefs.pinLocked() && !Prefs.sessionOpen(since) && ownsHome();
     }
 
+    /**
+     * The home screen crashed 3 times in 5 min: it is broken, so apps are not sent back to it (that loops). Watchdog's
+     * files are in the app's own files dir, the same for every process. Read at most every 5 s.
+     */
+    private boolean crashing() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - crashingAt > 5_000) {
+            crashingAt = now;
+            crashing = Watchdog.crashedTooOften(this);
+        }
+        return crashing;
+    }
+
     @Override protected boolean onKeyEvent(KeyEvent event) {
         try {
             boolean locked = locked();
-            // An app is up while locked (one the watchdog missed): any key sends it away instead of reaching it.
-            if (locked && lastPkg != null) {
+            // An app is up while locked (one the watchdog missed): any key sends it away instead of reaching it. While the
+            // home screen is crashing, nothing is sent away (no home to send it to): the PIN keys, Back and Home still
+            // reach the app, so it can be left; the other keys stay blocked.
+            if (locked && lastPkg != null && !crashing()) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) enforce();
                 if (event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_UP && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN
                         && event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_MUTE) return true;
@@ -112,7 +129,7 @@ public class RemoteKeyService extends AccessibilityService {
     /** While locked, sends the app that came up last (lastPkg) away: home, which shows the PIN screen. */
     private void enforce() {
         String pkg = lastPkg;
-        if (pkg == null || !locked()) return;
+        if (pkg == null || !locked() || crashing()) return;
         long now = SystemClock.elapsedRealtime();
         if (now - lastKick < 1_500) {
             reschedule(lastKick + 1_500 - now);
