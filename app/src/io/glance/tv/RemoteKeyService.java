@@ -61,6 +61,9 @@ public class RemoteKeyService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         since = SystemClock.elapsedRealtime();
+        // A restart of this service starts the lock over (as a screen-off does): :home and :keys agree on it after that.
+        // Without a PIN nothing is locked, so ending a session changes nothing for the keys.
+        Prefs.endSession();
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
 
