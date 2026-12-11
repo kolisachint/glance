@@ -530,6 +530,8 @@ final class HomeMode {
     /** Safety net: our home screen crashed 3 times in a row. The home screen and the screensaver go back; the rest stays. */
     static void revertHomeNow(Context app) {
         synchronized (RUN) {
+            // "Try Glance again" (or Glance mode again) ended the safe mode while this waited: the TV's home is not taken away.
+            if (!Watchdog.safeMode(app)) return;
             // A home PIN is set: the TV's own home has no lock, so it stays ours (adb can still switch it, see the guide).
             if (Prefs.pinLocked()) {
                 AppLog.w("home screen crashed 3 times; PIN set, so not handing the TV to the unlocked original home");
