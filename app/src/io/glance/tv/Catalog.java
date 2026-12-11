@@ -85,7 +85,7 @@ final class Catalog {
                     if (dm != null) remember(dm);
                     Title ds = shows.isEmpty() ? null : lookUp(shows.get(0), warm);
                     if (ds != null) remember(ds);
-                } catch (Exception e) {
+                } catch (Exception | OutOfMemoryError e) {
                     AppLog.w("rows: warm " + e.getMessage());
                 }
             });
@@ -150,6 +150,8 @@ final class Catalog {
         Work.io(() -> {
             try {
                 run(mine, s);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("rows: refresh " + e);
             } finally {
                 fetching = false;
             }

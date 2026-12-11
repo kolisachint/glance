@@ -1108,14 +1108,18 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         wake();
         invalidate();   // the recognizer pauses the home screen: draw the ducked search before that, not on a later frame
         Work.io(() -> {   // the package scan for the recognizer is off the main thread
-            final Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, Ui.tr("Say a movie, a show or an app"));
-            final ComponentName target = voiceTarget(i);   // no "Complete action using" chooser
-            if (target != null) i.setComponent(target);
-            handler.postDelayed(() -> launchVoice(i, mine), VOICE_LAUNCH_MS);   // after the ducked frame is on screen
+            try {
+                final Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+                        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, Ui.tr("Say a movie, a show or an app"));
+                final ComponentName target = voiceTarget(i);   // no "Complete action using" chooser
+                if (target != null) i.setComponent(target);
+                handler.postDelayed(() -> launchVoice(i, mine), VOICE_LAUNCH_MS);   // after the ducked frame is on screen
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("voice: recognizer " + e);   // the timeout below still says it didn't catch that
+            }
         });
         // The recognizer sometimes never answers (cold speech service): stop waiting and say so.
         handler.postDelayed(() -> {
@@ -1221,14 +1225,19 @@ final class HomeView extends View implements Choreographer.FrameCallback {
         }
         // The command may need the package list: off the main thread, then back here.
         Work.io(() -> {
-            final java.util.function.BooleanSupplier launch = voiceCommand(onTv ? bare : said, !onTv);
-            Work.MAIN.post(() -> {
-                if (launch != null && launch.getAsBoolean()) {
-                    if (search.open) closeSearch();
-                    return;
-                }
-                voiceSearch(onTv ? Fuzzy.withoutVerb(bare) : said);
-            });
+            try {
+                final java.util.function.BooleanSupplier launch = voiceCommand(onTv ? bare : said, !onTv);
+                Work.MAIN.post(() -> {
+                    if (launch != null && launch.getAsBoolean()) {
+                        if (search.open) closeSearch();
+                        return;
+                    }
+                    voiceSearch(onTv ? Fuzzy.withoutVerb(bare) : said);
+                });
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("voice: command " + e);
+                Work.MAIN.post(() -> voiceSearch(onTv ? Fuzzy.withoutVerb(bare) : said));   // as a search instead
+            }
         });
     }
 

@@ -262,7 +262,7 @@ final class Watchlist {
                 Stremio.putLibrary(Config.STREMIO_AUTH_KEY.trim(), changes, new Net.Cancel());
                 pushedDelete(id);   // pushed: if it shows up there again, that's a re-add, not our delete pending
                 AppLog.w("watchlist sync: removal of " + id + " mirrored to Stremio");
-            } catch (Exception e) {
+            } catch (Exception | OutOfMemoryError e) {
                 AppLog.w("watchlist sync: mirror removal: " + e.getMessage());
             }
         });
@@ -700,6 +700,8 @@ final class Watchlist {
                     }
                     if (!fresh.isEmpty()) rebuild(fresh);
                 }
+            } catch (RuntimeException | OutOfMemoryError e) {
+                AppLog.w("watchlist: resolve " + e);
             } finally {
                 fetching = false;
             }
