@@ -143,20 +143,21 @@ final class SafeHomeView extends LinearLayout {
         lock.setVisibility(GONE);   // refresh() shows it when the session is closed
         addView(lock, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        homes = originalHomes();   // read on open and on resume, not every tick
+        startTicker();   // reads the TV's homes (on open and on resume, not every tick) and looks again for a while
         try {
             refresh();   // also shows the PIN entry when the session is closed
         } catch (Throwable e) {
             AppLog.w("safe screen: first look " + e);   // the ticker looks again; the buttons still work
         }
-        startTicker();
     }
 
-    /** The PIN entry: a title, four cells and the hint or the error (on hintLine). */
+    /** The PIN entry: what happened, a title, four cells and the hint or the error (on hintLine). */
     private LinearLayout pinPanel(TextView hintLine) {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(VERTICAL);
         panel.setGravity(Gravity.CENTER);
+        panel.addView(text(28, Color.WHITE, Ui.tr("Glance's home screen ran into a problem.")), wrap());
+        panel.addView(text(18, Color.rgb(200, 206, 226), Ui.tr("Enter your PIN to open the TV's settings and your apps.")), wrap());
         TextView title = text(28, Color.WHITE);
         title.setText(Ui.tr("Enter PIN"));
         panel.addView(title, wrap());
@@ -477,6 +478,12 @@ final class SafeHomeView extends LinearLayout {
         t.setTextColor(color);
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(8), 0, dp(8));
+        return t;
+    }
+
+    private TextView text(int sp, int color, String label) {
+        TextView t = text(sp, color);
+        t.setText(label);
         return t;
     }
 
