@@ -190,7 +190,8 @@ final class Prefs {
             keyApp(KEYS[0]);
             if (sessionOwn != 0 || keysSession != 0) {
                 sessionOwn = 0;
-                writePinLocked();
+                // The PIN flag as the file has it: :keys may hold a stale SharedPreferences hasPin(). No file: hasPin().
+                writePinLocked(keysStamp != 0 ? keysPin : hasPin());
             }
         }
         Runnable lock = onSessionEnd;
@@ -397,17 +398,22 @@ final class Prefs {
         synchronized (keyApps) {
             StringBuilder sb = new StringBuilder();
             for (int key : KEYS) sb.append(key).append('=').append(key == keyCode ? pkg : keyApp(key)).append('\n');
-            appendPin(sb);
+            appendPin(sb, hasPin());
             if (writeKeys(sb.toString())) version++;
         }
     }
 
     /** Rewrites remote-keys.txt with the current PIN flag (the key service reads it, not SharedPreferences). */
     private static boolean writePinLocked() {
+        return writePinLocked(hasPin());
+    }
+
+    /** Rewrites remote-keys.txt with the given PIN flag (endSession passes the file's own). */
+    private static boolean writePinLocked(boolean pinOn) {
         synchronized (keyApps) {   // the UI thread and Recovery's binder thread both write (one temp file per process)
             StringBuilder sb = new StringBuilder();
             for (int key : KEYS) sb.append(key).append('=').append(keyApp(key)).append('\n');
-            appendPin(sb);
+            appendPin(sb, pinOn);
             boolean ok = writeKeys(sb.toString());
             sessionUnsaved = !ok && sessionOwn != 0;
             return ok;
@@ -415,8 +421,8 @@ final class Prefs {
     }
 
     /** The PIN flag and session lines for remote-keys.txt. */
-    private static void appendPin(StringBuilder sb) {
-        sb.append("pin=").append(hasPin() ? '1' : '0').append('\n');
+    private static void appendPin(StringBuilder sb, boolean pinOn) {
+        sb.append("pin=").append(pinOn ? '1' : '0').append('\n');
         long s = sessionOwn;
         sb.append("session=").append(s == 0 ? "0" : bootCount() + ":" + s).append('\n');
     }
