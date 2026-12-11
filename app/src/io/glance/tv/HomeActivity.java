@@ -14,11 +14,13 @@ import android.widget.TextView;
 /**
  * The Glance home screen (Android's "Home" role in Glance mode). It runs in the :home process: if it crashes,
  * the safety net in the main process keeps working. On the 3rd crash within 5 min, the Watchdog gives the home screen
- * back to the TV's original one.
+ * back to the TV's original one, and this shows the safe screen (SafeHomeView) until Glance can start again.
  */
 public class HomeActivity extends Activity {
     private HomeView home;
     private View launchView;
+    private SafeHomeView safe;   // the safe screen, while the crash guard is on
+    private boolean safeMode;
     private boolean resumed;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
     private final Runnable showHome = this::showHome;
@@ -27,15 +29,10 @@ public class HomeActivity extends Activity {
         super.onCreate(savedInstanceState);
         Watchdog.install(this);
         if (Watchdog.crashedTooOften(this)) {
-            // Don't try to draw again: only show a notice while the main process restores the original home screen.
+            // Don't draw the home screen again: ask the main process for the TV's own one, and show the safe screen.
+            safeMode = true;
             HomeMode.requestRevertHome(this);
-            TextView t = new TextView(this);
-            t.setText(Ui.tr("Glance's home screen ran into a problem.\nGoing back to the TV's original home screen…"));
-            t.setTextColor(Color.WHITE);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-            t.setGravity(Gravity.CENTER);
-            t.setBackgroundColor(Color.rgb(7, 11, 30));
-            setContentView(t);
+            showSafe();
             return;
         }
         // Let the themed window paint one background-only frame before fonts and the full home view are initialized.
@@ -50,6 +47,24 @@ public class HomeActivity extends Activity {
             }
         };
         setContentView(launchView);
+    }
+
+    /** The safe screen; if it can't be built, a plain notice (the TV's own home is requested either way). */
+    private void showSafe() {
+        try {
+            safe = new SafeHomeView(this);
+            setContentView(safe);
+            safe.focusFirst();
+        } catch (Throwable error) {
+            AppLog.w("safe screen: " + error);
+            TextView t = new TextView(this);
+            t.setText(Ui.tr("Glance's home screen ran into a problem.\nGoing back to the TV's original home screen…"));
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+            t.setGravity(Gravity.CENTER);
+            t.setBackgroundColor(Color.rgb(7, 11, 30));
+            setContentView(t);
+        }
     }
 
     /** What the Assistant or the system searched for (android.intent.action.SEARCH, the Assistant's SEARCH_ACTION), or null. */
@@ -78,6 +93,15 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (safeMode) {
+            // Glance tries again once the crashes are out of the 5-min window (the Home key tries too, see onNewIntent).
+            if (!Watchdog.crashedTooOften(this)) {
+                recreate();
+                return;
+            }
+            if (safe != null) safe.refresh();
+            return;
+        }
         if (prefsVersion != Prefs.version) {
             prefsVersion = Prefs.version;
             HomeData.get(this).settingsChanged();
@@ -96,6 +120,16 @@ public class HomeActivity extends Activity {
     /** Home button pressed on the home screen: back to the entry state (focus on the first app, sheet closed); a search from the Assistant opens our search. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (safeMode) {
+            // Home on the safe screen: ask again for the TV's home, and start Glance again if the crashes have passed.
+            HomeMode.requestRevertHome(this);
+            if (!Watchdog.crashedTooOften(this)) {
+                recreate();
+                return;
+            }
+            if (safe != null) safe.startTicker();
+            return;
+        }
         if (home == null || home.isLocked()) return;   // the lock screen stays: reset would close nothing visible
         home.reset(true);
         String asked = searchQuery(intent);
